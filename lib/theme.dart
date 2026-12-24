@@ -37,7 +37,7 @@ ThemeData buildAppTheme() {
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.lightBlue.withOpacity(0.65),
+      fillColor: AppColors.lightBlue.withValues(alpha: 0.65),
       hintStyle: const TextStyle(color: AppColors.textGrey, fontSize: 14),
       contentPadding:
           const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

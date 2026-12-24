@@ -314,7 +314,7 @@ class ProductsScreen extends StatelessWidget {
                                 children: <Widget>[
                                   Switch(
                                     value: p.inStock,
-                                    activeColor: AppColors.green,
+                                    activeThumbColor: AppColors.green,
                                     onChanged: (bool v) =>
                                         state.toggleStock(p, v),
                                   ),
@@ -870,7 +870,7 @@ class ShopProfileScreen extends StatelessWidget {
                       ),
                       Switch(
                         value: state.shopOpen,
-                        activeColor: AppColors.green,
+                        activeThumbColor: AppColors.green,
                         onChanged: (bool v) => state.updateShop(open: v),
                       ),
                     ],
