@@ -10,6 +10,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onOpenOrders;
   final VoidCallback onOpenProducts;
   final VoidCallback onOpenQuotes;
+  final VoidCallback onOpenServices;
   final VoidCallback onOpenEarnings;
 
   const DashboardScreen({
@@ -18,6 +19,7 @@ class DashboardScreen extends StatelessWidget {
     required this.onOpenOrders,
     required this.onOpenProducts,
     required this.onOpenQuotes,
+    required this.onOpenServices,
     required this.onOpenEarnings,
   });
 
@@ -26,7 +28,7 @@ class DashboardScreen extends StatelessWidget {
     return AnimatedBuilder(
       animation: state,
       builder: (BuildContext context, Widget? _) {
-        final List<SupplierOrder> recent = state.orders.take(3).toList();
+        final List<SupplierOrder> nearby = state.nearbyOrders.take(4).toList();
         return Scaffold(
           appBar: AppBar(
             title: Row(
@@ -40,8 +42,7 @@ class DashboardScreen extends StatelessWidget {
                   background: state.shopOpen
                       ? const Color(0xFFE2F5E9)
                       : const Color(0xFFFBE7E7),
-                  foreground:
-                      state.shopOpen ? AppColors.green : Colors.red,
+                  foreground: state.shopOpen ? AppColors.green : Colors.red,
                 ),
               ],
             ),
@@ -61,17 +62,16 @@ class DashboardScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${state.shopName} • ${state.area} • ★ ${state.rating}',
+                  '${state.shopName} • ${state.area} • ★ ${state.rating}'
+                  '${state.usingDemoData ? ' • Demo data' : ''}',
                   style: const TextStyle(color: AppColors.textGrey),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
+                _storeToggleCard(context),
+                const SizedBox(height: 16),
                 LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints c) {
-                    final int cols = c.maxWidth >= 900
-                        ? 4
-                        : c.maxWidth >= 560
-                            ? 4
-                            : 2;
+                    final int cols = c.maxWidth >= 560 ? 4 : 2;
                     return GridView.count(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -81,15 +81,15 @@ class DashboardScreen extends StatelessWidget {
                       childAspectRatio: 1.25,
                       children: <Widget>[
                         _statCard(
-                          icon: Icons.fiber_new_outlined,
-                          label: 'New orders',
-                          value: '${state.newOrdersCount}',
+                          icon: Icons.today_outlined,
+                          label: 'Aaj ke orders',
+                          value: '${state.todayOrdersCount}',
                           onTap: onOpenOrders,
                         ),
                         _statCard(
-                          icon: Icons.local_shipping_outlined,
-                          label: 'Active orders',
-                          value: '${state.activeOrdersCount}',
+                          icon: Icons.fiber_new_outlined,
+                          label: 'New orders',
+                          value: '${state.newOrdersCount}',
                           onTap: onOpenOrders,
                         ),
                         _statCard(
@@ -99,162 +99,54 @@ class DashboardScreen extends StatelessWidget {
                           onTap: onOpenQuotes,
                         ),
                         _statCard(
-                          icon: Icons.inventory_2_outlined,
-                          label: 'Products in stock',
-                          value:
-                              '${state.inStockCount}/${state.products.length}',
+                          icon: Icons.warning_amber_outlined,
+                          label: 'Low stock items',
+                          value: '${state.lowStockCount}',
                           onTap: onOpenProducts,
                         ),
                       ],
                     );
                   },
                 ),
-                const SizedBox(height: 18),
-                InkWell(
-                  onTap: onOpenEarnings,
-                  borderRadius: BorderRadius.circular(20),
-                  child: Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: <Color>[
-                          AppColors.navyDark,
-                          Color(0xFF14509E),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      children: <Widget>[
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              const Text(
-                                'Total Earnings (delivered)',
-                                style: TextStyle(color: Colors.white70),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                money(state.deliveredEarnings),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'Pipeline mein: ${money(state.pipelineValue)} ke active orders',
-                                style: const TextStyle(
-                                    color: Colors.white70, fontSize: 12),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(Icons.payments_outlined,
-                            color: AppColors.orange, size: 42),
-                      ],
-                    ),
-                  ),
-                ),
+                const SizedBox(height: 16),
+                _earningsCard(),
+                if (state.lowStockProducts.isNotEmpty) ...<Widget>[
+                  const SizedBox(height: 16),
+                  _lowStockAlert(),
+                ],
                 SectionTitle(
-                  title: 'Recent orders',
+                  title: 'Paas ke customer orders',
                   actionLabel: 'See All →',
                   onAction: onOpenOrders,
                 ),
-                if (recent.isEmpty)
+                if (nearby.isEmpty)
                   const EmptyState(
                     icon: Icons.receipt_long_outlined,
-                    title: 'Abhi koi order nahi hai',
+                    title: 'Abhi koi active order nahi hai',
                     subtitle: 'Naya order aate hi yahan dikhega.',
                   )
                 else
-                  ...recent.map((SupplierOrder order) {
-                    return InkWell(
-                      onTap: onOpenOrders,
-                      borderRadius: BorderRadius.circular(18),
-                      child: Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        child: WhiteCard(
-                          child: Row(
-                            children: <Widget>[
-                              Container(
-                                width: 50,
-                                height: 50,
-                                decoration: BoxDecoration(
-                                  color: AppColors.lightBlue,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: const Icon(
-                                    Icons.receipt_long_outlined,
-                                    color: AppColors.navy),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      order.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.textDark,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${order.customerName} • ${order.dateLabel}',
-                                      style: const TextStyle(
-                                          fontSize: 12,
-                                          color: AppColors.textGrey),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: <Widget>[
-                                  Text(
-                                    money(order.total),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w900,
-                                      color: AppColors.navy,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  StatusChip.forOrderStatus(
-                                      order.status, order.statusLabel),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+                  ...nearby.map((SupplierOrder order) => _nearbyCard(order)),
                 const SectionTitle(title: 'Quick actions'),
                 LayoutBuilder(
                   builder: (BuildContext context, BoxConstraints c) {
-                    final int cols = c.maxWidth >= 700 ? 4 : 2;
+                    final int cols = c.maxWidth >= 700 ? 5 : 3;
                     return GridView.count(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
                       crossAxisCount: cols,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
-                      childAspectRatio: 1.7,
+                      childAspectRatio: 1.35,
                       children: <Widget>[
                         _actionCard(Icons.add_box_outlined, 'Add Product',
                             onOpenProducts),
-                        _actionCard(Icons.receipt_long_outlined,
-                            'Orders Dekho', onOpenOrders),
+                        _actionCard(Icons.receipt_long_outlined, 'Orders Dekho',
+                            onOpenOrders),
                         _actionCard(Icons.request_quote_outlined,
                             'Quotes Reply', onOpenQuotes),
+                        _actionCard(Icons.handyman_outlined, 'Expert Services',
+                            onOpenServices),
                         _actionCard(Icons.payments_outlined, 'Earnings',
                             onOpenEarnings),
                       ],
@@ -266,6 +158,258 @@ class DashboardScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  /// Bada Open/Closed toggle — backend try + local demo fallback.
+  Widget _storeToggleCard(BuildContext context) {
+    final bool open = state.shopOpen;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: open ? const Color(0xFFE2F5E9) : const Color(0xFFFBE7E7),
+        borderRadius: BorderRadius.circular(20),
+        border:
+            Border.all(color: open ? AppColors.green : Colors.red, width: 1.4),
+      ),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 54,
+            height: 54,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Icon(
+              open ? Icons.storefront : Icons.storefront_outlined,
+              color: open ? AppColors.green : Colors.red,
+              size: 30,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  open ? 'Dukaan OPEN hai' : 'Dukaan CLOSED hai',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w900,
+                    color: open ? AppColors.green : Colors.red,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  open
+                      ? 'Customers aapko "Open now" mein dekh rahe hain'
+                      : 'Customers ko dukaan band dikh rahi hai',
+                  style:
+                      const TextStyle(fontSize: 12, color: AppColors.textGrey),
+                ),
+              ],
+            ),
+          ),
+          Transform.scale(
+            scale: 1.35,
+            child: Switch(
+              value: open,
+              activeThumbColor: AppColors.green,
+              onChanged: (bool v) async {
+                final bool synced = await state.setShopOpen(v);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      v
+                          ? 'Dukaan open kar di gayi${synced ? '' : ' (demo)'}'
+                          : 'Dukaan band kar di gayi${synced ? '' : ' (demo)'}',
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _earningsCard() {
+    return InkWell(
+      onTap: onOpenEarnings,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: <Color>[AppColors.navyDark, Color(0xFF14509E)],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          children: <Widget>[
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  const Text(
+                    'Aaj ki kamai',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    money(state.todayEarnings),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Total kamai: ${money(state.totalEarnings)}'
+                    ' • Pipeline: ${money(state.pipelineValue)}',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.payments_outlined,
+                color: AppColors.orange, size: 42),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _lowStockAlert() {
+    return InkWell(
+      onTap: onOpenProducts,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFF6E5),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.orange),
+        ),
+        child: Row(
+          children: <Widget>[
+            const Icon(Icons.warning_amber_outlined,
+                color: AppColors.orange, size: 30),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    'Low stock alert: ${state.lowStockCount} item khatam hone wale hain',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    state.lowStockProducts
+                        .map((SupplierProduct p) =>
+                            '${p.name} (${p.totalStock} ${p.unit} bacha)')
+                        .join(' • '),
+                    style: const TextStyle(
+                        fontSize: 12, color: AppColors.textGrey),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.orange),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _nearbyCard(SupplierOrder order) {
+    return InkWell(
+      onTap: onOpenOrders,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: WhiteCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: AppColors.lightBlue,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(Icons.receipt_long_outlined,
+                        color: AppColors.navy),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          order.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                        ),
+                        Text(
+                          '${order.customerName} • ${order.address}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12, color: AppColors.textGrey),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: <Widget>[
+                      Text(
+                        money(order.total),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      StatusChip.forOrderStatus(
+                          order.status, order.statusLabel),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: <Widget>[
+                  DeliveryBadge(
+                      deliveryType: order.deliveryType,
+                      label: order.deliveryLabel),
+                  DistanceChip(label: order.distanceLabel),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -298,8 +442,7 @@ class DashboardScreen extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style:
-                  const TextStyle(fontSize: 12, color: AppColors.textGrey),
+              style: const TextStyle(fontSize: 12, color: AppColors.textGrey),
             ),
           ],
         ),
@@ -312,6 +455,7 @@ class DashboardScreen extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           color: AppColors.lightBlue,
           borderRadius: BorderRadius.circular(16),
@@ -323,6 +467,8 @@ class DashboardScreen extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
                 color: AppColors.navy,
@@ -371,19 +517,31 @@ class EarningsScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       const Text(
-                        'Total Earnings (delivered orders)',
+                        'Aaj ki kamai',
                         style: TextStyle(color: Colors.white70),
                       ),
-                      const SizedBox(height: 8),
+                      const SizedBox(height: 6),
                       Text(
-                        money(state.deliveredEarnings),
+                        money(state.todayEarnings),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 34,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: <Widget>[
+                          const Icon(Icons.payments_outlined,
+                              color: AppColors.orange, size: 18),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Total kamai: ${money(state.totalEarnings)}',
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
                       Row(
                         children: <Widget>[
                           const Icon(Icons.local_shipping_outlined,
@@ -402,51 +560,16 @@ class EarningsScreen extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Expanded(
-                      child: WhiteCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            const Text('Delivered orders',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textGrey)),
-                            const SizedBox(height: 6),
-                            Text(
-                              '${delivered.length}',
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.navy,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      child:
+                          _miniStat('Delivered orders', '${delivered.length}'),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: WhiteCard(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            const Text('Average order value',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    color: AppColors.textGrey)),
-                            const SizedBox(height: 6),
-                            Text(
-                              delivered.isEmpty
-                                  ? money(0)
-                                  : money(state.deliveredEarnings /
-                                      delivered.length),
-                              style: const TextStyle(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.navy,
-                              ),
-                            ),
-                          ],
-                        ),
+                      child: _miniStat(
+                        'Average order value',
+                        delivered.isEmpty
+                            ? money(0)
+                            : money(state.deliveredEarnings / delivered.length),
                       ),
                     ),
                   ],
@@ -456,8 +579,7 @@ class EarningsScreen extends StatelessWidget {
                   const EmptyState(
                     icon: Icons.payments_outlined,
                     title: 'Abhi koi delivered order nahi hai',
-                    subtitle:
-                        'Order deliver hote hi kamai yahan dikhegi.',
+                    subtitle: 'Order deliver hote hi kamai yahan dikhegi.',
                   )
                 else
                   ...delivered.map((SupplierOrder order) {
@@ -521,6 +643,27 @@ class EarningsScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  Widget _miniStat(String label, String value) {
+    return WhiteCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(label,
+              style: const TextStyle(fontSize: 12, color: AppColors.textGrey)),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: AppColors.navy,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

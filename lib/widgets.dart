@@ -262,3 +262,130 @@ class WhiteCard extends StatelessWidget {
     );
   }
 }
+
+/// Product ki real photo; URL khaali ho ya load fail ho to category icon.
+class ProductImage extends StatelessWidget {
+  final String imageUrl;
+  final String category;
+  final double size;
+  final double radius;
+  const ProductImage({
+    super.key,
+    required this.imageUrl,
+    required this.category,
+    this.size = 64,
+    this.radius = 14,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget fallback = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: categoryColor(category),
+        borderRadius: BorderRadius.circular(radius),
+      ),
+      child: Icon(categoryIcon(category),
+          color: AppColors.navy, size: size * 0.45),
+    );
+    if (imageUrl.trim().isEmpty) return fallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: Image.network(
+        imageUrl,
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        errorBuilder: (BuildContext context, Object error, StackTrace? _) =>
+            fallback,
+        loadingBuilder:
+            (BuildContext context, Widget child, ImageChunkEvent? progress) =>
+                progress == null ? child : fallback,
+      ),
+    );
+  }
+}
+
+/// Delivery type badge: Express 30 min (orange) / Standard (navy) /
+/// Scheduled date ke saath (green).
+class DeliveryBadge extends StatelessWidget {
+  final String deliveryType;
+  final String label;
+  const DeliveryBadge({
+    super.key,
+    required this.deliveryType,
+    required this.label,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final String type = deliveryType.toUpperCase();
+    final Color bg;
+    final Color fg;
+    final IconData icon;
+    if (type == 'EXPRESS') {
+      bg = const Color(0xFFFFEFE0);
+      fg = AppColors.orange;
+      icon = Icons.bolt;
+    } else if (type == 'SCHEDULED') {
+      bg = const Color(0xFFE2F5E9);
+      fg = AppColors.green;
+      icon = Icons.event_outlined;
+    } else {
+      bg = AppColors.lightBlue;
+      fg = AppColors.navy;
+      icon = Icons.local_shipping_outlined;
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration:
+          BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 14, color: fg),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style:
+                TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: fg),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Customer ki doori chip, jaise "1.2 km door".
+class DistanceChip extends StatelessWidget {
+  final String label;
+  const DistanceChip({super.key, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    if (label.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5FB),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          const Icon(Icons.place_outlined, size: 14, color: AppColors.navy),
+          const SizedBox(width: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.navy,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

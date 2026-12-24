@@ -6,7 +6,8 @@ import 'screens_main.dart';
 import 'screens_manage.dart';
 import 'theme.dart';
 
-/// Bottom navigation: Dashboard / Orders / Products / Quotes / Profile.
+/// Bottom navigation: Dashboard / Orders / Products / Quotes / Services /
+/// Profile.
 /// Tablet par NavigationRail (responsive). Earnings dashboard/profile se
 /// khulta hai.
 class MainShell extends StatefulWidget {
@@ -48,14 +49,17 @@ class _MainShellState extends State<MainShell> {
         onOpenOrders: () => _go(1),
         onOpenProducts: () => _go(2),
         onOpenQuotes: () => _go(3),
+        onOpenServices: () => _go(4),
         onOpenEarnings: _openEarnings,
       ),
       OrdersScreen(state: state),
       ProductsScreen(state: state),
       QuotesScreen(state: state),
+      ServicesScreen(state: state),
       ShopProfileScreen(
         state: state,
         onOpenEarnings: _openEarnings,
+        onOpenServices: () => _go(4),
         onLogout: _logout,
       ),
     ];
@@ -93,8 +97,7 @@ class _MainShellState extends State<MainShell> {
                           icon: Badge(
                             isLabelVisible: state.newOrdersCount > 0,
                             label: Text('${state.newOrdersCount}'),
-                            child:
-                                const Icon(Icons.receipt_long_outlined),
+                            child: const Icon(Icons.receipt_long_outlined),
                           ),
                           selectedIcon: Badge(
                             isLabelVisible: state.newOrdersCount > 0,
@@ -112,8 +115,7 @@ class _MainShellState extends State<MainShell> {
                           icon: Badge(
                             isLabelVisible: state.pendingQuotesCount > 0,
                             label: Text('${state.pendingQuotesCount}'),
-                            child:
-                                const Icon(Icons.request_quote_outlined),
+                            child: const Icon(Icons.request_quote_outlined),
                           ),
                           selectedIcon: Badge(
                             isLabelVisible: state.pendingQuotesCount > 0,
@@ -121,6 +123,19 @@ class _MainShellState extends State<MainShell> {
                             child: const Icon(Icons.request_quote),
                           ),
                           label: const Text('Quotes'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Badge(
+                            isLabelVisible: state.pendingServicesCount > 0,
+                            label: Text('${state.pendingServicesCount}'),
+                            child: const Icon(Icons.handyman_outlined),
+                          ),
+                          selectedIcon: Badge(
+                            isLabelVisible: state.pendingServicesCount > 0,
+                            label: Text('${state.pendingServicesCount}'),
+                            child: const Icon(Icons.handyman),
+                          ),
+                          label: const Text('Services'),
                         ),
                         const NavigationRailDestination(
                           icon: Icon(Icons.storefront_outlined),
@@ -188,6 +203,20 @@ class _MainShellState extends State<MainShell> {
                           color: AppColors.orange),
                     ),
                     label: 'Quotes',
+                  ),
+                  NavigationDestination(
+                    icon: Badge(
+                      isLabelVisible: state.pendingServicesCount > 0,
+                      label: Text('${state.pendingServicesCount}'),
+                      child: const Icon(Icons.handyman_outlined),
+                    ),
+                    selectedIcon: Badge(
+                      isLabelVisible: state.pendingServicesCount > 0,
+                      label: Text('${state.pendingServicesCount}'),
+                      child:
+                          const Icon(Icons.handyman, color: AppColors.orange),
+                    ),
+                    label: 'Services',
                   ),
                   const NavigationDestination(
                     icon: Icon(Icons.storefront_outlined),

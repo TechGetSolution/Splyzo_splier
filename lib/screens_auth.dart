@@ -67,8 +67,7 @@ class _SplashScreenState extends State<SplashScreen> {
                       color: Colors.white,
                     ),
                   ),
-                  Icon(Icons.location_on,
-                      size: 30, color: AppColors.orange),
+                  Icon(Icons.location_on, size: 30, color: AppColors.orange),
                 ],
               ),
               const SizedBox(height: 10),
@@ -160,8 +159,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 48),
                 Row(
                   children: const <Widget>[
-                    Icon(Icons.apartment,
-                        size: 34, color: AppColors.orange),
+                    Icon(Icons.apartment, size: 34, color: AppColors.orange),
                     SizedBox(width: 6),
                     Text(
                       'Splyzo',

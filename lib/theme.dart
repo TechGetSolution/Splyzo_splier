@@ -39,8 +39,7 @@ ThemeData buildAppTheme() {
       filled: true,
       fillColor: AppColors.lightBlue.withValues(alpha: 0.65),
       hintStyle: const TextStyle(color: AppColors.textGrey, fontSize: 14),
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide.none,
