@@ -54,21 +54,13 @@ class _SplashScreenState extends State<SplashScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: const <Widget>[
-                  Icon(Icons.apartment, size: 44, color: AppColors.orange),
-                  SizedBox(width: 6),
-                  Text(
-                    'Splyzo',
-                    style: TextStyle(
-                      fontSize: 44,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Icon(Icons.location_on, size: 30, color: AppColors.orange),
-                ],
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.asset(
+                  'assets/logo_wide.png',
+                  width: 264,
+                  fit: BoxFit.contain,
+                ),
               ),
               const SizedBox(height: 10),
               Container(
@@ -158,19 +150,17 @@ class _LoginScreenState extends State<LoginScreen> {
               children: <Widget>[
                 const SizedBox(height: 48),
                 Row(
-                  children: const <Widget>[
-                    Icon(Icons.apartment, size: 34, color: AppColors.orange),
-                    SizedBox(width: 6),
-                    Text(
-                      'Splyzo',
-                      style: TextStyle(
-                        fontSize: 34,
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.navy,
+                  children: <Widget>[
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/logo_wide.png',
+                        width: 190,
+                        fit: BoxFit.contain,
                       ),
                     ),
-                    SizedBox(width: 10),
-                    Text(
+                    const SizedBox(width: 10),
+                    const Text(
                       'Supplier',
                       style: TextStyle(
                         fontSize: 16,
