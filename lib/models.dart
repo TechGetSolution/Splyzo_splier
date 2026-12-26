@@ -22,6 +22,39 @@ String money(double v) {
   return '₹${v.toStringAsFixed(whole ? 0 : 2)}';
 }
 
+/// Backend ki ISO date ko padhne layak banao: "Today, 10:30 AM" / "26 Dec".
+/// Pehle se bana hua label ("Today, 10:00 AM") waisa hi rehta hai.
+String prettyDateLabel(String raw) {
+  final DateTime? parsed = DateTime.tryParse(raw);
+  if (parsed == null) return raw;
+  final DateTime local = parsed.toLocal();
+  final DateTime now = DateTime.now();
+  final int hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final String minute = local.minute.toString().padLeft(2, '0');
+  final String ampm = local.hour < 12 ? 'AM' : 'PM';
+  final String time = '$hour12:$minute $ampm';
+  if (local.year == now.year &&
+      local.month == now.month &&
+      local.day == now.day) {
+    return 'Today, $time';
+  }
+  const List<String> months = <String>[
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${local.day} ${months[local.month - 1]}, $time';
+}
+
 /// Product ka pack-size variant, jaise 25kg / 50kg bag, 1L / 4L paint.
 class ProductVariant {
   String label;
@@ -60,7 +93,7 @@ class ProductVariant {
 }
 
 class SupplierProduct {
-  final String id;
+  String id; // backend par save hone par asli id yahan aa jati hai
   String name;
   String brand;
   String category;
@@ -227,7 +260,14 @@ class SupplierOrder {
   final String dateLabel;
   final String deliveryType; // EXPRESS, STANDARD, SCHEDULED
   final String scheduledDate;
-  final double? distanceKm;
+  double? distanceKm;
+
+  /// Customer ke ghar/site ke coordinates (backend se) — doori aur ETA
+  /// inhi se banta hai. currentLat/Lng delivery boy ki aakhri location.
+  final double? destinationLat;
+  final double? destinationLng;
+  double? currentLat;
+  double? currentLng;
 
   /// Demo live-location progress 0..1 (customer tak kitna pahucha).
   double deliveryProgress;
@@ -246,6 +286,10 @@ class SupplierOrder {
     this.deliveryType = 'STANDARD',
     this.scheduledDate = '',
     this.distanceKm,
+    this.destinationLat,
+    this.destinationLng,
+    this.currentLat,
+    this.currentLng,
     this.deliveryProgress = 0,
     this.etaMinutes = 30,
   });
@@ -369,12 +413,27 @@ class SupplierOrder {
       total: _toDouble(j['total'] ?? j['subtotal'] ?? j['amount']),
       status: status,
       address: (j['address'] ?? j['deliveryAddress'] ?? 'Lal Bazar').toString(),
-      dateLabel: (j['dateLabel'] ?? j['createdAt'] ?? '').toString(),
+      dateLabel:
+          prettyDateLabel((j['dateLabel'] ?? j['createdAt'] ?? '').toString()),
       deliveryType: (j['deliveryType'] ?? 'STANDARD').toString().toUpperCase(),
-      scheduledDate: (j['scheduledDate'] ?? j['scheduledAt'] ?? '').toString(),
+      scheduledDate: prettyDateLabel(
+          (j['scheduledDate'] ?? j['scheduledAt'] ?? '').toString()),
       distanceKm: distance,
-      deliveryProgress: status == 'OUT_FOR_DELIVERY' ? 0.3 : 0,
-      etaMinutes: distance == null ? 30 : (distance * 6 + 5).round(),
+      destinationLat: _toDoubleOrNull(j['destinationLat']),
+      destinationLng: _toDoubleOrNull(j['destinationLng']),
+      currentLat: _toDoubleOrNull(j['currentLat']),
+      currentLng: _toDoubleOrNull(j['currentLng']),
+      deliveryProgress: status == 'DELIVERED'
+          ? 1
+          : status == 'OUT_FOR_DELIVERY'
+              ? 0.55
+              : status == 'PACKED'
+                  ? 0.15
+                  : status == 'CONFIRMED'
+                      ? 0.05
+                      : 0,
+      etaMinutes: _toInt(
+          j['etaMinutes'], distance == null ? 30 : (distance * 6 + 5).round()),
     );
   }
 }
@@ -404,26 +463,37 @@ class QuoteRequest {
     this.replyNote,
   });
 
-  factory QuoteRequest.fromJson(Map<String, dynamic> j) => QuoteRequest(
-        id: (j['id'] ?? j['_id'] ?? '').toString(),
-        customerName:
-            (j['customerName'] ?? j['contactName'] ?? 'Customer').toString(),
-        category: (j['category'] is Map
-                ? (j['category'] as Map)['name']
-                : j['category'] ?? j['categoryName'] ?? 'Cement')
-            .toString(),
-        quantity: (j['quantity'] ?? '').toString(),
-        site: (j['deliverySite'] ?? j['site'] ?? j['address'] ?? 'Lal Bazar')
-            .toString(),
-        dateLabel:
-            (j['preferredDate'] ?? j['dateLabel'] ?? j['createdAt'] ?? '')
-                .toString(),
-        notes: (j['notes'] ?? j['message'] ?? '').toString(),
-        status: (j['status'] ?? 'PENDING').toString().toUpperCase(),
-        replyPrice:
-            _toDoubleOrNull(j['replyPrice'] ?? j['quotedPrice'] ?? j['price']),
-        replyNote: (j['replyNote'] ?? j['replyMessage'])?.toString(),
-      );
+  factory QuoteRequest.fromJson(Map<String, dynamic> j) {
+    // Backend fields: material, quantity, unit, deliveryAddress, note,
+    // supplierPrice, supplierMessage, status PENDING/RESPONDED.
+    final String qty = (j['quantity'] ?? '').toString();
+    final String unit = (j['unit'] ?? '').toString();
+    return QuoteRequest(
+      id: (j['id'] ?? j['_id'] ?? '').toString(),
+      customerName:
+          (j['customerName'] ?? j['contactName'] ?? 'Customer').toString(),
+      category: (j['category'] is Map
+              ? (j['category'] as Map)['name']
+              : j['material'] ?? j['category'] ?? j['categoryName'] ?? 'Cement')
+          .toString(),
+      quantity: unit.isEmpty || qty.contains(unit) ? qty : '$qty $unit',
+      site: (j['deliveryAddress'] ??
+              j['deliverySite'] ??
+              j['site'] ??
+              j['address'] ??
+              'Lal Bazar')
+          .toString(),
+      dateLabel: prettyDateLabel(
+          (j['preferredDate'] ?? j['dateLabel'] ?? j['createdAt'] ?? '')
+              .toString()),
+      notes: (j['note'] ?? j['notes'] ?? '').toString(),
+      status: (j['status'] ?? 'PENDING').toString().toUpperCase(),
+      replyPrice: _toDoubleOrNull(
+          j['supplierPrice'] ?? j['replyPrice'] ?? j['quotedPrice']),
+      replyNote: (j['supplierMessage'] ?? j['replyNote'] ?? j['replyMessage'])
+          ?.toString(),
+    );
+  }
 }
 
 /// Expert service booking (plumber, electrician, painter aadi).
@@ -490,15 +560,19 @@ class ServiceBooking {
       customerName: customerName,
       customerPhone: customerPhone,
       address: (j['address'] ?? 'Lal Bazar').toString(),
-      dateLabel: (j['dateLabel'] ??
-              j['scheduledAt'] ??
-              j['scheduledDate'] ??
-              j['createdAt'] ??
-              '')
-          .toString(),
-      price: _toDouble(j['price'] ?? j['amount'] ?? j['total']),
+      dateLabel: prettyDateLabel((j['dateLabel'] ??
+                  j['preferredDate'] ??
+                  j['scheduledAt'] ??
+                  j['scheduledDate'] ??
+                  j['createdAt'] ??
+                  '')
+              .toString()) +
+          ((j['preferredTime'] ?? '').toString().isEmpty
+              ? ''
+              : ' • ${j['preferredTime']}'),
+      price: _toDouble(j['charge'] ?? j['price'] ?? j['amount'] ?? j['total']),
       distanceKm: _toDoubleOrNull(j['distanceKm'] ?? j['customerDistanceKm']),
-      notes: (j['notes'] ?? j['description'] ?? '').toString(),
+      notes: (j['note'] ?? j['notes'] ?? j['description'] ?? '').toString(),
       status: (j['status'] ?? 'PENDING').toString().toUpperCase(),
     );
   }

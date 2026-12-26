@@ -1,8 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Delivery boy ki asli GPS location customer ko bhejne ke liye -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <application
-        android:label="splyzo_supplier"
+        android:label="Splyzo Supplier"
         android:name="${applicationName}"
+        android:usesCleartextTraffic="true"
         android:icon="@mipmap/ic_launcher">
+        <!-- usesCleartextTraffic: phone se same Wi-Fi par computer ke
+             http://192.168.x.x:4000 backend ko jodne ke liye zaroori hai.
+             Production mein backend https par hoga. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"

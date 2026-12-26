@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
@@ -5,6 +7,7 @@ import 'screens_auth.dart';
 import 'screens_main.dart';
 import 'screens_manage.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Bottom navigation: Dashboard / Orders / Products / Quotes / Services /
 /// Profile.
@@ -18,8 +21,71 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   int _index = 0;
+  StreamSubscription<LiveArrival>? _arrivalSub;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Login ke baad orders/quotes/bookings har 10 second mein khud
+    // refresh (state ke andar backoff hai: backend band/demo ho to
+    // dheere). Naya item aaye to snackbar banner dikhao.
+    widget.state.startLiveUpdates();
+    _arrivalSub = widget.state.liveArrivals.listen(_showArrivalBanner);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _arrivalSub?.cancel();
+    widget.state.stopLiveUpdates();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState lifecycle) {
+    // Screen band / app background: polling band (battery/data).
+    // Wapas khulte hi turant ek poll, phir 10 second wala silsila.
+    widget.state.setLiveForeground(lifecycle == AppLifecycleState.resumed);
+  }
+
+  void _showArrivalBanner(LiveArrival arrival) {
+    if (!mounted) return;
+    final int tab = switch (arrival.firstKind) {
+      LiveItemKind.order => 1,
+      LiveItemKind.quote => 3,
+      LiveItemKind.service => 4,
+    };
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Row(
+          children: <Widget>[
+            const Icon(Icons.notifications_active,
+                color: Colors.white, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                arrival.message,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: AppColors.primaryDark,
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Dekho',
+          textColor: AppColors.accentSoft,
+          onPressed: () => _go(tab),
+        ),
+      ),
+    );
+  }
 
   void _go(int i) => setState(() => _index = i);
 
@@ -32,6 +98,7 @@ class _MainShellState extends State<MainShell> {
   }
 
   void _logout() {
+    widget.state.logout();
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(
         builder: (_) => LoginScreen(state: widget.state),
@@ -67,7 +134,23 @@ class _MainShellState extends State<MainShell> {
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         final bool tablet = constraints.maxWidth >= 900;
-        final Widget body = IndexedStack(index: _index, children: pages);
+        final Widget stack = IndexedStack(index: _index, children: pages);
+        // Backend connect na ho to har screen ke upar DEMO MODE banner.
+        final Widget body = AnimatedBuilder(
+          animation: state,
+          builder: (BuildContext context, Widget? _) {
+            if (!state.usingDemoData) return stack;
+            return Column(
+              children: <Widget>[
+                SafeArea(
+                  bottom: false,
+                  child: DemoModeBanner(state: state),
+                ),
+                Expanded(child: stack),
+              ],
+            );
+          },
+        );
 
         if (tablet) {
           return Scaffold(
@@ -95,13 +178,17 @@ class _MainShellState extends State<MainShell> {
                         ),
                         NavigationRailDestination(
                           icon: Badge(
-                            isLabelVisible: state.newOrdersCount > 0,
-                            label: Text('${state.newOrdersCount}'),
+                            backgroundColor: AppColors.orange,
+                            textColor: Colors.white,
+                            isLabelVisible: state.unseenOrdersCount > 0,
+                            label: Text('${state.unseenOrdersCount}'),
                             child: const Icon(Icons.receipt_long_outlined),
                           ),
                           selectedIcon: Badge(
-                            isLabelVisible: state.newOrdersCount > 0,
-                            label: Text('${state.newOrdersCount}'),
+                            backgroundColor: AppColors.orange,
+                            textColor: Colors.white,
+                            isLabelVisible: state.unseenOrdersCount > 0,
+                            label: Text('${state.unseenOrdersCount}'),
                             child: const Icon(Icons.receipt_long),
                           ),
                           label: const Text('Orders'),
@@ -113,26 +200,34 @@ class _MainShellState extends State<MainShell> {
                         ),
                         NavigationRailDestination(
                           icon: Badge(
-                            isLabelVisible: state.pendingQuotesCount > 0,
-                            label: Text('${state.pendingQuotesCount}'),
+                            backgroundColor: AppColors.orange,
+                            textColor: Colors.white,
+                            isLabelVisible: state.unseenQuotesCount > 0,
+                            label: Text('${state.unseenQuotesCount}'),
                             child: const Icon(Icons.request_quote_outlined),
                           ),
                           selectedIcon: Badge(
-                            isLabelVisible: state.pendingQuotesCount > 0,
-                            label: Text('${state.pendingQuotesCount}'),
+                            backgroundColor: AppColors.orange,
+                            textColor: Colors.white,
+                            isLabelVisible: state.unseenQuotesCount > 0,
+                            label: Text('${state.unseenQuotesCount}'),
                             child: const Icon(Icons.request_quote),
                           ),
                           label: const Text('Quotes'),
                         ),
                         NavigationRailDestination(
                           icon: Badge(
-                            isLabelVisible: state.pendingServicesCount > 0,
-                            label: Text('${state.pendingServicesCount}'),
+                            backgroundColor: AppColors.orange,
+                            textColor: Colors.white,
+                            isLabelVisible: state.unseenServicesCount > 0,
+                            label: Text('${state.unseenServicesCount}'),
                             child: const Icon(Icons.handyman_outlined),
                           ),
                           selectedIcon: Badge(
-                            isLabelVisible: state.pendingServicesCount > 0,
-                            label: Text('${state.pendingServicesCount}'),
+                            backgroundColor: AppColors.orange,
+                            textColor: Colors.white,
+                            isLabelVisible: state.unseenServicesCount > 0,
+                            label: Text('${state.unseenServicesCount}'),
                             child: const Icon(Icons.handyman),
                           ),
                           label: const Text('Services'),
@@ -158,73 +253,96 @@ class _MainShellState extends State<MainShell> {
           bottomNavigationBar: AnimatedBuilder(
             animation: state,
             builder: (BuildContext context, Widget? _) {
-              return NavigationBar(
-                selectedIndex: _index,
-                onDestinationSelected: _go,
-                backgroundColor: Colors.white,
-                indicatorColor: AppColors.lightBlue,
-                destinations: <NavigationDestination>[
-                  const NavigationDestination(
-                    icon: Icon(Icons.dashboard_outlined),
-                    selectedIcon:
-                        Icon(Icons.dashboard, color: AppColors.orange),
-                    label: 'Dashboard',
+              // 6 tabs chhote phone par: label kata na ho, isliye
+              // narrow width par label font chhota.
+              final double labelSize =
+                  MediaQuery.sizeOf(context).width < 400 ? 10 : 12;
+              return NavigationBarTheme(
+                data: NavigationBarThemeData(
+                  labelTextStyle: WidgetStatePropertyAll<TextStyle>(
+                    TextStyle(fontSize: labelSize, fontWeight: FontWeight.w600),
                   ),
-                  NavigationDestination(
-                    icon: Badge(
-                      isLabelVisible: state.newOrdersCount > 0,
-                      label: Text('${state.newOrdersCount}'),
-                      child: const Icon(Icons.receipt_long_outlined),
+                ),
+                child: NavigationBar(
+                  selectedIndex: _index,
+                  onDestinationSelected: _go,
+                  backgroundColor: Colors.white,
+                  indicatorColor: AppColors.mintSoft,
+                  destinations: <NavigationDestination>[
+                    const NavigationDestination(
+                      icon: Icon(Icons.dashboard_outlined),
+                      selectedIcon:
+                          Icon(Icons.dashboard, color: AppColors.orange),
+                      label: 'Dashboard',
                     ),
-                    selectedIcon: Badge(
-                      isLabelVisible: state.newOrdersCount > 0,
-                      label: Text('${state.newOrdersCount}'),
-                      child: const Icon(Icons.receipt_long,
-                          color: AppColors.orange),
+                    NavigationDestination(
+                      icon: Badge(
+                        backgroundColor: AppColors.orange,
+                        textColor: Colors.white,
+                        isLabelVisible: state.unseenOrdersCount > 0,
+                        label: Text('${state.unseenOrdersCount}'),
+                        child: const Icon(Icons.receipt_long_outlined),
+                      ),
+                      selectedIcon: Badge(
+                        backgroundColor: AppColors.orange,
+                        textColor: Colors.white,
+                        isLabelVisible: state.unseenOrdersCount > 0,
+                        label: Text('${state.unseenOrdersCount}'),
+                        child: const Icon(Icons.receipt_long,
+                            color: AppColors.orange),
+                      ),
+                      label: 'Orders',
                     ),
-                    label: 'Orders',
-                  ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.inventory_2_outlined),
-                    selectedIcon:
-                        Icon(Icons.inventory_2, color: AppColors.orange),
-                    label: 'Products',
-                  ),
-                  NavigationDestination(
-                    icon: Badge(
-                      isLabelVisible: state.pendingQuotesCount > 0,
-                      label: Text('${state.pendingQuotesCount}'),
-                      child: const Icon(Icons.request_quote_outlined),
+                    const NavigationDestination(
+                      icon: Icon(Icons.inventory_2_outlined),
+                      selectedIcon:
+                          Icon(Icons.inventory_2, color: AppColors.orange),
+                      label: 'Products',
                     ),
-                    selectedIcon: Badge(
-                      isLabelVisible: state.pendingQuotesCount > 0,
-                      label: Text('${state.pendingQuotesCount}'),
-                      child: const Icon(Icons.request_quote,
-                          color: AppColors.orange),
+                    NavigationDestination(
+                      icon: Badge(
+                        backgroundColor: AppColors.orange,
+                        textColor: Colors.white,
+                        isLabelVisible: state.unseenQuotesCount > 0,
+                        label: Text('${state.unseenQuotesCount}'),
+                        child: const Icon(Icons.request_quote_outlined),
+                      ),
+                      selectedIcon: Badge(
+                        backgroundColor: AppColors.orange,
+                        textColor: Colors.white,
+                        isLabelVisible: state.unseenQuotesCount > 0,
+                        label: Text('${state.unseenQuotesCount}'),
+                        child: const Icon(Icons.request_quote,
+                            color: AppColors.orange),
+                      ),
+                      label: 'Quotes',
                     ),
-                    label: 'Quotes',
-                  ),
-                  NavigationDestination(
-                    icon: Badge(
-                      isLabelVisible: state.pendingServicesCount > 0,
-                      label: Text('${state.pendingServicesCount}'),
-                      child: const Icon(Icons.handyman_outlined),
+                    NavigationDestination(
+                      icon: Badge(
+                        backgroundColor: AppColors.orange,
+                        textColor: Colors.white,
+                        isLabelVisible: state.unseenServicesCount > 0,
+                        label: Text('${state.unseenServicesCount}'),
+                        child: const Icon(Icons.handyman_outlined),
+                      ),
+                      selectedIcon: Badge(
+                        backgroundColor: AppColors.orange,
+                        textColor: Colors.white,
+                        isLabelVisible: state.unseenServicesCount > 0,
+                        label: Text('${state.unseenServicesCount}'),
+                        child:
+                            const Icon(Icons.handyman, color: AppColors.orange),
+                      ),
+                      label: 'Services',
                     ),
-                    selectedIcon: Badge(
-                      isLabelVisible: state.pendingServicesCount > 0,
-                      label: Text('${state.pendingServicesCount}'),
-                      child:
-                          const Icon(Icons.handyman, color: AppColors.orange),
+                    const NavigationDestination(
+                      icon: Icon(Icons.storefront_outlined),
+                      selectedIcon:
+                          Icon(Icons.storefront, color: AppColors.orange),
+                      label: 'Profile',
                     ),
-                    label: 'Services',
-                  ),
-                  const NavigationDestination(
-                    icon: Icon(Icons.storefront_outlined),
-                    selectedIcon:
-                        Icon(Icons.storefront, color: AppColors.orange),
-                    label: 'Profile',
-                  ),
-                ],
+                  ],
+                ),
               );
             },
           ),

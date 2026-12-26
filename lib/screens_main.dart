@@ -35,8 +35,14 @@ class DashboardScreen extends StatelessWidget {
               children: <Widget>[
                 const Icon(Icons.apartment, color: AppColors.orange),
                 const SizedBox(width: 4),
-                const Text('Splyzo Supplier'),
-                const Spacer(),
+                const Expanded(
+                  child: Text(
+                    'Splyzo Supplier',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 8),
                 StatusChip(
                   label: state.shopOpen ? 'Open' : 'Closed',
                   background: state.shopOpen
@@ -48,112 +54,122 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
           body: ResponsiveBody(
-            child: ListView(
-              padding: const EdgeInsets.only(bottom: 32),
-              children: <Widget>[
-                const SizedBox(height: 16),
-                Text(
-                  'Namaste, ${state.ownerName}',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.navy,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  '${state.shopName} • ${state.area} • ★ ${state.rating}'
-                  '${state.usingDemoData ? ' • Demo data' : ''}',
-                  style: const TextStyle(color: AppColors.textGrey),
-                ),
-                const SizedBox(height: 16),
-                _storeToggleCard(context),
-                const SizedBox(height: 16),
-                LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints c) {
-                    final int cols = c.maxWidth >= 560 ? 4 : 2;
-                    return GridView.count(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisCount: cols,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.25,
-                      children: <Widget>[
-                        _statCard(
-                          icon: Icons.today_outlined,
-                          label: 'Aaj ke orders',
-                          value: '${state.todayOrdersCount}',
-                          onTap: onOpenOrders,
-                        ),
-                        _statCard(
-                          icon: Icons.fiber_new_outlined,
-                          label: 'New orders',
-                          value: '${state.newOrdersCount}',
-                          onTap: onOpenOrders,
-                        ),
-                        _statCard(
-                          icon: Icons.request_quote_outlined,
-                          label: 'Pending quotes',
-                          value: '${state.pendingQuotesCount}',
-                          onTap: onOpenQuotes,
-                        ),
-                        _statCard(
-                          icon: Icons.warning_amber_outlined,
-                          label: 'Low stock items',
-                          value: '${state.lowStockCount}',
-                          onTap: onOpenProducts,
-                        ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 16),
-                _earningsCard(),
-                if (state.lowStockProducts.isNotEmpty) ...<Widget>[
+            child: RefreshIndicator(
+              onRefresh: state.loadRemote,
+              color: AppColors.primary,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(bottom: 32),
+                children: <Widget>[
                   const SizedBox(height: 16),
-                  _lowStockAlert(),
+                  Text(
+                    'Namaste, ${state.ownerName}',
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${state.shopName} • ${state.area} • ★ ${state.rating}'
+                    '${state.usingDemoData ? ' • Demo data' : ''}',
+                    style: const TextStyle(color: AppColors.textGrey),
+                  ),
+                  const SizedBox(height: 16),
+                  _storeToggleCard(context),
+                  const SizedBox(height: 16),
+                  LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints c) {
+                      final int cols = c.maxWidth >= 560 ? 4 : 2;
+                      final double scale =
+                          MediaQuery.textScalerOf(context).scale(1);
+                      return GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        mainAxisExtent: 128 * scale.clamp(1.0, 1.6),
+                        children: <Widget>[
+                          _statCard(
+                            icon: Icons.today_outlined,
+                            label: 'Aaj ke orders',
+                            value: '${state.todayOrdersCount}',
+                            onTap: onOpenOrders,
+                          ),
+                          _statCard(
+                            icon: Icons.fiber_new_outlined,
+                            label: 'New orders',
+                            value: '${state.newOrdersCount}',
+                            onTap: onOpenOrders,
+                          ),
+                          _statCard(
+                            icon: Icons.request_quote_outlined,
+                            label: 'Pending quotes',
+                            value: '${state.pendingQuotesCount}',
+                            onTap: onOpenQuotes,
+                          ),
+                          _statCard(
+                            icon: Icons.warning_amber_outlined,
+                            label: 'Low stock items',
+                            value: '${state.lowStockCount}',
+                            onTap: onOpenProducts,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  _earningsCard(),
+                  if (state.lowStockProducts.isNotEmpty) ...<Widget>[
+                    const SizedBox(height: 16),
+                    _lowStockAlert(),
+                  ],
+                  SectionTitle(
+                    title: 'Paas ke customer orders',
+                    actionLabel: 'See All →',
+                    onAction: onOpenOrders,
+                  ),
+                  if (nearby.isEmpty)
+                    const EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'Abhi koi active order nahi hai',
+                      subtitle: 'Naya order aate hi yahan dikhega.',
+                    )
+                  else
+                    ...nearby.map(
+                        (SupplierOrder order) => _nearbyCard(context, order)),
+                  const SectionTitle(title: 'Quick actions'),
+                  LayoutBuilder(
+                    builder: (BuildContext context, BoxConstraints c) {
+                      final int cols = c.maxWidth >= 700 ? 5 : 3;
+                      final double scale =
+                          MediaQuery.textScalerOf(context).scale(1);
+                      return GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: cols,
+                        crossAxisSpacing: 12,
+                        mainAxisSpacing: 12,
+                        mainAxisExtent: 92 * scale.clamp(1.0, 1.6),
+                        children: <Widget>[
+                          _actionCard(Icons.add_box_outlined, 'Add Product',
+                              onOpenProducts),
+                          _actionCard(Icons.receipt_long_outlined,
+                              'Orders Dekho', onOpenOrders),
+                          _actionCard(Icons.request_quote_outlined,
+                              'Quotes Reply', onOpenQuotes),
+                          _actionCard(Icons.handyman_outlined,
+                              'Expert Services', onOpenServices),
+                          _actionCard(Icons.payments_outlined, 'Earnings',
+                              onOpenEarnings),
+                        ],
+                      );
+                    },
+                  ),
                 ],
-                SectionTitle(
-                  title: 'Paas ke customer orders',
-                  actionLabel: 'See All →',
-                  onAction: onOpenOrders,
-                ),
-                if (nearby.isEmpty)
-                  const EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Abhi koi active order nahi hai',
-                    subtitle: 'Naya order aate hi yahan dikhega.',
-                  )
-                else
-                  ...nearby.map((SupplierOrder order) => _nearbyCard(order)),
-                const SectionTitle(title: 'Quick actions'),
-                LayoutBuilder(
-                  builder: (BuildContext context, BoxConstraints c) {
-                    final int cols = c.maxWidth >= 700 ? 5 : 3;
-                    return GridView.count(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      crossAxisCount: cols,
-                      crossAxisSpacing: 12,
-                      mainAxisSpacing: 12,
-                      childAspectRatio: 1.35,
-                      children: <Widget>[
-                        _actionCard(Icons.add_box_outlined, 'Add Product',
-                            onOpenProducts),
-                        _actionCard(Icons.receipt_long_outlined, 'Orders Dekho',
-                            onOpenOrders),
-                        _actionCard(Icons.request_quote_outlined,
-                            'Quotes Reply', onOpenQuotes),
-                        _actionCard(Icons.handyman_outlined, 'Expert Services',
-                            onOpenServices),
-                        _actionCard(Icons.payments_outlined, 'Earnings',
-                            onOpenEarnings),
-                      ],
-                    );
-                  },
-                ),
-              ],
+              ),
             ),
           ),
         );
@@ -212,7 +228,7 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
           Transform.scale(
-            scale: 1.35,
+            scale: 1.15,
             child: Switch(
               value: open,
               activeThumbColor: AppColors.green,
@@ -243,11 +259,7 @@ class DashboardScreen extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: <Color>[AppColors.navyDark, Color(0xFF14509E)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
+          gradient: AppColors.freshGradient,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -261,12 +273,18 @@ class DashboardScreen extends StatelessWidget {
                     style: TextStyle(color: Colors.white70),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    money(state.todayEarnings),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w900,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      money(state.todayEarnings),
+                      maxLines: 1,
+                      softWrap: false,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w900,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 6),
@@ -332,13 +350,17 @@ class DashboardScreen extends StatelessWidget {
     );
   }
 
-  Widget _nearbyCard(SupplierOrder order) {
+  Widget _nearbyCard(BuildContext context, SupplierOrder order) {
+    final bool isNew = state.isNewOrder(order.id);
     return InkWell(
       onTap: onOpenOrders,
       borderRadius: BorderRadius.circular(18),
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
         child: WhiteCard(
+          backgroundColor: isNew ? const Color(0xFFEAF7EC) : Colors.white,
+          borderColor: isNew ? AppColors.orange : AppColors.border,
+          borderWidth: isNew ? 1.4 : 1,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
@@ -348,11 +370,11 @@ class DashboardScreen extends StatelessWidget {
                     width: 50,
                     height: 50,
                     decoration: BoxDecoration(
-                      color: AppColors.lightBlue,
+                      color: AppColors.mintSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: const Icon(Icons.receipt_long_outlined,
-                        color: AppColors.navy),
+                        color: AppColors.primary),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -378,20 +400,35 @@ class DashboardScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      Text(
-                        money(order.total),
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.navy,
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.40),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            money(order.total),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.primary,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      StatusChip.forOrderStatus(
-                          order.status, order.statusLabel),
-                    ],
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: StatusChip.forOrderStatus(
+                              order.status, order.statusLabel),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -404,6 +441,7 @@ class DashboardScreen extends StatelessWidget {
                       deliveryType: order.deliveryType,
                       label: order.deliveryLabel),
                   DistanceChip(label: order.distanceLabel),
+                  if (isNew) const NayaBadge(),
                 ],
               ),
             ],
@@ -429,12 +467,18 @@ class DashboardScreen extends StatelessWidget {
           children: <Widget>[
             Icon(icon, color: AppColors.orange, size: 26),
             const SizedBox(height: 8),
-            Text(
-              value,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w900,
-                color: AppColors.navy,
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                maxLines: 1,
+                softWrap: false,
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.primary,
+                ),
               ),
             ),
             const SizedBox(height: 2),
@@ -457,21 +501,22 @@ class DashboardScreen extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
-          color: AppColors.lightBlue,
+          color: AppColors.mintSoft,
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
-            Icon(icon, color: AppColors.navy, size: 26),
+            Icon(icon, color: AppColors.primary, size: 26),
             const SizedBox(height: 6),
             Text(
               label,
               textAlign: TextAlign.center,
               maxLines: 2,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontWeight: FontWeight.w800,
-                color: AppColors.navy,
+                color: AppColors.primary,
                 fontSize: 13,
               ),
             ),
@@ -506,11 +551,7 @@ class EarningsScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(22),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: <Color>[AppColors.navyDark, Color(0xFF14509E)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    gradient: AppColors.freshGradient,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
@@ -521,12 +562,18 @@ class EarningsScreen extends StatelessWidget {
                         style: TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 6),
-                      Text(
-                        money(state.todayEarnings),
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 34,
-                          fontWeight: FontWeight.w900,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          money(state.todayEarnings),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -535,9 +582,11 @@ class EarningsScreen extends StatelessWidget {
                           const Icon(Icons.payments_outlined,
                               color: AppColors.orange, size: 18),
                           const SizedBox(width: 6),
-                          Text(
-                            'Total kamai: ${money(state.totalEarnings)}',
-                            style: const TextStyle(color: Colors.white),
+                          Expanded(
+                            child: Text(
+                              'Total kamai: ${money(state.totalEarnings)}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
                           ),
                         ],
                       ),
@@ -547,9 +596,11 @@ class EarningsScreen extends StatelessWidget {
                           const Icon(Icons.local_shipping_outlined,
                               color: AppColors.orange, size: 18),
                           const SizedBox(width: 6),
-                          Text(
-                            'Active pipeline: ${money(state.pipelineValue)}',
-                            style: const TextStyle(color: Colors.white),
+                          Expanded(
+                            child: Text(
+                              'Active pipeline: ${money(state.pipelineValue)}',
+                              style: const TextStyle(color: Colors.white),
+                            ),
                           ),
                         ],
                       ),
@@ -621,11 +672,23 @@ class EarningsScreen extends StatelessWidget {
                                 ],
                               ),
                             ),
-                            Text(
-                              '+ ${money(order.total)}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.green,
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width * 0.45),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: Text(
+                                  '+ ${money(order.total)}',
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    color: AppColors.green,
+                                  ),
+                                ),
                               ),
                             ),
                           ],
@@ -654,12 +717,18 @@ class EarningsScreen extends StatelessWidget {
           Text(label,
               style: const TextStyle(fontSize: 12, color: AppColors.textGrey)),
           const SizedBox(height: 6),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-              color: AppColors.navy,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              maxLines: 1,
+              softWrap: false,
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w900,
+                color: AppColors.primary,
+              ),
             ),
           ),
         ],

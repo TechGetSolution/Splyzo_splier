@@ -36,44 +36,68 @@ class _OrdersScreenState extends State<OrdersScreen> {
       animation: widget.state,
       builder: (BuildContext context, Widget? _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Orders')),
+          appBar: AppBar(
+            title: const Text('Orders'),
+            actions: <Widget>[
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Orders refresh karo',
+                onPressed: () => widget.state.loadRemote(),
+              ),
+            ],
+          ),
           body: ResponsiveBody(
             maxWidth: 900,
-            child: ListView(
-              padding: const EdgeInsets.only(top: 16, bottom: 32),
-              children: <Widget>[
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: <String>[
-                    'All',
-                    'New',
-                    'Express',
-                    'Active',
-                    'Delivered',
-                    'Cancelled',
-                  ].map((String f) {
-                    return ChoiceChip(
-                      label: Text(f),
-                      selected: _filter == f,
-                      onSelected: (_) => setState(() => _filter = f),
-                      labelStyle: TextStyle(
-                        color: _filter == f ? Colors.white : AppColors.navy,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: 18),
-                if (_filtered.isEmpty)
-                  const EmptyState(
-                    icon: Icons.receipt_long_outlined,
-                    title: 'Is filter mein koi order nahi hai',
-                    subtitle: 'Naya order aate hi yahan dikhega.',
-                  )
-                else
-                  ..._filtered.map((SupplierOrder o) => _orderCard(context, o)),
-              ],
+            child: RefreshIndicator(
+              onRefresh: widget.state.loadRemote,
+              color: AppColors.primary,
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.only(top: 16, bottom: 32),
+                children: <Widget>[
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: <String>[
+                      'All',
+                      'New',
+                      'Express',
+                      'Active',
+                      'Delivered',
+                      'Cancelled',
+                    ].map((String f) {
+                      return ChoiceChip(
+                        label: Text(f),
+                        selected: _filter == f,
+                        onSelected: (_) => setState(() => _filter = f),
+                        labelStyle: TextStyle(
+                          color:
+                              _filter == f ? Colors.white : AppColors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 18),
+                  if (widget.state.unseenOrdersCount > 0)
+                    NewItemsHint(
+                      text: widget.state.unseenOrdersCount == 1
+                          ? '1 naya order aaya hai — card par tap karke dekho, '
+                              'NAYA badge hat jayega'
+                          : '${widget.state.unseenOrdersCount} naye order aaye hain — '
+                              'card par tap karke dekho, NAYA badge hat jayega',
+                    ),
+                  if (_filtered.isEmpty)
+                    const EmptyState(
+                      icon: Icons.receipt_long_outlined,
+                      title: 'Is filter mein koi order nahi hai',
+                      subtitle: 'Naya order aate hi yahan dikhega.',
+                    )
+                  else
+                    ..._filtered
+                        .map((SupplierOrder o) => _orderCard(context, o)),
+                ],
+              ),
             ),
           ),
         );
@@ -84,233 +108,323 @@ class _OrdersScreenState extends State<OrdersScreen> {
   Widget _orderCard(BuildContext context, SupplierOrder order) {
     final SupplierState state = widget.state;
     final bool outForDelivery = order.status == 'OUT_FOR_DELIVERY';
+    final bool isNew = state.isNewOrder(order.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: WhiteCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Expanded(
-                  child: Text(
-                    'Order #${order.id}',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: AppColors.textGrey,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                StatusChip.forOrderStatus(order.status, order.statusLabel),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: <Widget>[
-                DeliveryBadge(
-                    deliveryType: order.deliveryType,
-                    label: order.deliveryLabel),
-                DistanceChip(label: order.distanceLabel),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (order.items.isEmpty)
-              Text(
-                order.title,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textDark,
-                  fontSize: 15,
-                ),
-              )
-            else
-              ...order.items.map((OrderItem item) => Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      children: <Widget>[
-                        const Icon(Icons.inventory_2_outlined,
-                            size: 17, color: AppColors.orange),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${item.name}'
-                            '${item.variantLabel.isEmpty ? '' : ' • ${item.variantLabel}'}'
-                            ' ${item.quantityLabel}',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textDark,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          money(item.price * item.quantity),
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.navy),
-                        ),
-                      ],
-                    ),
-                  )),
-            const Divider(height: 18),
-            Row(
-              children: <Widget>[
-                const Icon(Icons.person_outline,
-                    size: 16, color: AppColors.textGrey),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    '${order.customerName} • +91 ${order.customerPhone}',
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textGrey),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: <Widget>[
-                const Icon(Icons.location_on_outlined,
-                    size: 16, color: AppColors.orange),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    '${order.address} • ${order.dateLabel}',
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textGrey),
-                  ),
-                ),
-                Text(
-                  money(order.total),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.navy,
-                    fontSize: 16,
-                  ),
-                ),
-              ],
-            ),
-            if (outForDelivery) ...<Widget>[
-              const SizedBox(height: 14),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.lightBlue,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        const Icon(Icons.delivery_dining,
-                            color: AppColors.navy, size: 20),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Delivery boy customer ki taraf: '
-                            '${(order.deliveryProgress * 100).round()}% pahucha'
-                            ' • ETA ${order.etaMinutes} min',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.textDark,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: order.deliveryProgress,
-                        minHeight: 9,
-                        backgroundColor: Colors.white,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.orange),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    SizedBox(
-                      height: 44,
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          final bool synced =
-                              await state.sendOrderLocation(order);
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                'Location bhej di gayi'
-                                '${synced ? '' : ' (demo)'}: '
-                                '${(order.deliveryProgress * 100).round()}% • '
-                                'ETA ${order.etaMinutes} min',
-                              ),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.my_location,
-                            color: AppColors.orange, size: 19),
-                        label: const Text('Location Bhejo'),
-                        style: OutlinedButton.styleFrom(
-                          minimumSize: const Size.fromHeight(44),
-                          backgroundColor: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (order.nextStatus != null) ...<Widget>[
-              const SizedBox(height: 14),
+      child: GestureDetector(
+        // Card dekh liya (tap) — NAYA badge/highlight hat jayega.
+        onTap: isNew ? () => state.markOrderSeen(order.id) : null,
+        child: WhiteCard(
+          backgroundColor: isNew ? const Color(0xFFEAF7EC) : Colors.white,
+          borderColor: isNew ? AppColors.orange : AppColors.border,
+          borderWidth: isNew ? 1.4 : 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
               Row(
                 children: <Widget>[
                   Expanded(
-                    child: SizedBox(
-                      height: 46,
+                    child: Text(
+                      'Order #${order.id}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textGrey,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  if (isNew) ...<Widget>[
+                    const NayaBadge(),
+                    const SizedBox(width: 8),
+                  ],
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.42),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: StatusChip.forOrderStatus(
+                          order.status, order.statusLabel),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                children: <Widget>[
+                  DeliveryBadge(
+                      deliveryType: order.deliveryType,
+                      label: order.deliveryLabel),
+                  DistanceChip(label: order.distanceLabel),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (order.items.isEmpty)
+                Text(
+                  order.title,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textDark,
+                    fontSize: 15,
+                  ),
+                )
+              else
+                ...order.items.map((OrderItem item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        children: <Widget>[
+                          const Icon(Icons.inventory_2_outlined,
+                              size: 17, color: AppColors.orange),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              '${item.name}'
+                              '${item.variantLabel.isEmpty ? '' : ' • ${item.variantLabel}'}'
+                              ' ${item.quantityLabel}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 0.38),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                money(item.price * item.quantity),
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )),
+              const Divider(height: 18),
+              Row(
+                children: <Widget>[
+                  const Icon(Icons.person_outline,
+                      size: 16, color: AppColors.textGrey),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      '${order.customerName} • +91 ${order.customerPhone}',
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.textGrey),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: <Widget>[
+                  const Icon(Icons.location_on_outlined,
+                      size: 16, color: AppColors.orange),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Text(
+                      '${order.address} • ${order.dateLabel}',
+                      style: const TextStyle(
+                          fontSize: 13, color: AppColors.textGrey),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.38),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        money(order.total),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: AppColors.primary,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (outForDelivery) ...<Widget>[
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: AppColors.mintSoft,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          const Icon(Icons.delivery_dining,
+                              color: AppColors.primary, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Delivery boy customer ki taraf: '
+                              '${(order.deliveryProgress * 100).round()}% pahucha'
+                              ' • ETA ${order.etaMinutes} min',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.textDark,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: LinearProgressIndicator(
+                          value: order.deliveryProgress,
+                          minHeight: 9,
+                          backgroundColor: Colors.white,
+                          valueColor: const AlwaysStoppedAnimation<Color>(
+                              AppColors.orange),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 10,
+                        children: <Widget>[
+                          OutlinedButton.icon(
+                            onPressed: () async {
+                              final LocationSendResult result =
+                                  await state.sendOrderLocation(order);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content:
+                                      Text(_locationMessage(result, order)),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.my_location,
+                                color: AppColors.orange, size: 19),
+                            label: const Text('Location Bhejo'),
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              backgroundColor: Colors.white,
+                            ),
+                          ),
+                          ElevatedButton.icon(
+                            onPressed: () async {
+                              final bool wasSharing =
+                                  state.isLiveSharing(order.id);
+                              final LocationSendResult? result =
+                                  await state.toggleLiveSharing(order);
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    wasSharing
+                                        ? 'Live location band kar di gayi'
+                                        : 'Live location chalu hai — har 20 second mein jayegi. '
+                                            '${result == null ? '' : _locationMessage(result, order)}',
+                                  ),
+                                ),
+                              );
+                            },
+                            icon: Icon(
+                              state.isLiveSharing(order.id)
+                                  ? Icons.location_off_outlined
+                                  : Icons.sensors,
+                              size: 19,
+                            ),
+                            label: Text(state.isLiveSharing(order.id)
+                                ? 'Live Band Karo'
+                                : 'Live Location Chalu Karo'),
+                            style: ElevatedButton.styleFrom(
+                              minimumSize: const Size(0, 44),
+                              backgroundColor: state.isLiveSharing(order.id)
+                                  ? Colors.red
+                                  : AppColors.primary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (order.nextStatus != null) ...<Widget>[
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    Expanded(
                       child: ElevatedButton(
                         onPressed: () async {
-                          await state.advanceOrder(order);
+                          final bool synced = await state.advanceOrder(order);
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                  'Order ${order.id}: ${order.statusLabel}'),
+                                synced
+                                    ? 'Order ${order.id}: ${order.statusLabel}'
+                                    : state.usingDemoData
+                                        ? 'Order ${order.id}: ${order.statusLabel} (demo)'
+                                        : 'Backend par save nahi hua, dobara try karo',
+                              ),
                             ),
                           );
                         },
                         style: ElevatedButton.styleFrom(
                           minimumSize: const Size.fromHeight(46),
                         ),
-                        child: Text(order.nextActionLabel),
+                        child: Text(order.nextActionLabel,
+                            textAlign: TextAlign.center),
                       ),
                     ),
-                  ),
-                  if (order.status == 'PLACED') ...<Widget>[
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 46,
-                      child: OutlinedButton(
+                    if (order.status == 'PLACED') ...<Widget>[
+                      const SizedBox(width: 10),
+                      OutlinedButton(
                         onPressed: () => _confirmCancel(context, order),
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(96, 46),
+                          minimumSize: const Size(84, 46),
                           foregroundColor: Colors.red,
                         ),
                         child: const Text('Reject'),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  String _locationMessage(LocationSendResult result, SupplierOrder order) {
+    final String tail =
+        '${(order.deliveryProgress * 100).round()}% • ETA ${order.etaMinutes} min';
+    switch (result) {
+      case LocationSendResult.liveGps:
+        return 'Asli GPS location bhej di gayi: $tail';
+      case LocationSendResult.liveDemoCoords:
+        return 'Demo location bhej di gayi (GPS permission nahi mili): $tail';
+      case LocationSendResult.demoLocal:
+        return 'Location demo mein update hui (backend band hai): $tail';
+    }
   }
 
   Future<void> _confirmCancel(BuildContext context, SupplierOrder order) async {
@@ -337,7 +451,19 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
     );
     if (yes == true) {
-      await widget.state.cancelOrder(order);
+      final bool synced = await widget.state.cancelOrder(order);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            synced
+                ? 'Order ${order.id} reject/cancel ho gaya'
+                : widget.state.usingDemoData
+                    ? 'Order ${order.id} reject ho gaya (demo)'
+                    : 'Backend par save nahi hua, dobara try karo',
+          ),
+        ),
+      );
     }
   }
 }
@@ -354,7 +480,16 @@ class ProductsScreen extends StatelessWidget {
       animation: state,
       builder: (BuildContext context, Widget? _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('My Products')),
+          appBar: AppBar(
+            title: const Text('My Products'),
+            actions: <Widget>[
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Products refresh karo',
+                onPressed: () => state.loadRemote(),
+              ),
+            ],
+          ),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _openProductForm(context, null),
             backgroundColor: AppColors.orange,
@@ -393,7 +528,11 @@ class ProductsScreen extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                ProductImage(imageUrl: p.imageUrl, category: p.category),
+                ProductImage(
+                  imageUrl: p.imageUrl,
+                  category: p.category,
+                  size: MediaQuery.sizeOf(context).width < 360 ? 54 : 64,
+                ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -424,7 +563,7 @@ class ProductsScreen extends StatelessWidget {
                             '${money(p.effectivePrice)} / ${p.unit}',
                             style: const TextStyle(
                               fontWeight: FontWeight.w900,
-                              color: AppColors.navy,
+                              color: AppColors.primary,
                               fontSize: 15,
                             ),
                           ),
@@ -465,7 +604,17 @@ class ProductsScreen extends StatelessWidget {
                     Switch(
                       value: p.inStock,
                       activeThumbColor: AppColors.green,
-                      onChanged: (bool v) => state.toggleStock(p, v),
+                      onChanged: (bool v) async {
+                        final bool synced = await state.toggleStock(p, v);
+                        if (!context.mounted || synced) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(state.usingDemoData
+                                ? 'Stock demo mein badla (backend band hai)'
+                                : 'Backend par stock save nahi hua'),
+                          ),
+                        );
+                      },
                     ),
                     Text(
                       p.inStock ? 'In stock' : 'Out',
@@ -479,7 +628,11 @@ class ProductsScreen extends StatelessWidget {
                 ),
                 IconButton(
                   onPressed: () => _openProductForm(context, p),
-                  icon: const Icon(Icons.edit_outlined, color: AppColors.navy),
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                  icon:
+                      const Icon(Icons.edit_outlined, color: AppColors.primary),
                 ),
               ],
             ),
@@ -493,7 +646,7 @@ class ProductsScreen extends StatelessWidget {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     decoration: BoxDecoration(
-                      color: AppColors.lightBlue,
+                      color: AppColors.mintSoft,
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
@@ -502,7 +655,7 @@ class ProductsScreen extends StatelessWidget {
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.navy,
+                        color: AppColors.primary,
                       ),
                     ),
                   );
@@ -581,7 +734,7 @@ class ProductsScreen extends StatelessWidget {
                         style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w900,
-                          color: AppColors.navy,
+                          color: AppColors.primary,
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -644,8 +797,9 @@ class ProductsScreen extends StatelessWidget {
                             onSelected: (_) =>
                                 setSheetState(() => category = c),
                             labelStyle: TextStyle(
-                              color:
-                                  category == c ? Colors.white : AppColors.navy,
+                              color: category == c
+                                  ? Colors.white
+                                  : AppColors.primary,
                               fontWeight: FontWeight.w700,
                             ),
                           );
@@ -764,7 +918,7 @@ class ProductsScreen extends StatelessWidget {
                               'Pack size variants',
                               style: TextStyle(
                                 fontWeight: FontWeight.w900,
-                                color: AppColors.navy,
+                                color: AppColors.primary,
                                 fontSize: 15,
                               ),
                             ),
@@ -879,7 +1033,15 @@ class ProductsScreen extends StatelessWidget {
 
     if (saved == null) return;
     if (saved == false && existing != null) {
-      await state.deleteProduct(existing);
+      final bool synced = await state.deleteProduct(existing);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(synced
+              ? 'Product delete ho gaya'
+              : 'Product demo mein delete hua (backend par nahi gaya)'),
+        ),
+      );
       return;
     }
     if (saved == true) {
@@ -913,7 +1075,15 @@ class ProductsScreen extends StatelessWidget {
               ))
           .toList();
       product.inStock = product.totalStock > 0;
-      await state.saveProduct(product, isNew: isNew);
+      final bool synced = await state.saveProduct(product, isNew: isNew);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(synced
+              ? 'Product backend par save ho gaya'
+              : 'Product demo mein save hua (backend par nahi gaya)'),
+        ),
+      );
     }
   }
 }
@@ -930,128 +1100,200 @@ class QuotesScreen extends StatelessWidget {
       animation: state,
       builder: (BuildContext context, Widget? _) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Bulk Quote Requests')),
+          appBar: AppBar(
+            title: const Text('Bulk Quote Requests'),
+            actions: <Widget>[
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Quotes refresh karo',
+                onPressed: () => state.loadRemote(),
+              ),
+            ],
+          ),
           body: ResponsiveBody(
             maxWidth: 900,
-            child: state.quotes.isEmpty
-                ? const EmptyState(
-                    icon: Icons.request_quote_outlined,
-                    title: 'Koi quote request nahi hai',
-                    subtitle: 'Customer bulk quote bhejega to yahan dikhega.',
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.only(top: 16, bottom: 32),
-                    itemCount: state.quotes.length,
-                    itemBuilder: (BuildContext context, int i) {
-                      final QuoteRequest q = state.quotes[i];
-                      final bool pending = q.status == 'PENDING';
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        child: WhiteCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  Container(
-                                    width: 48,
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      color: categoryColor(q.category),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Icon(categoryIcon(q.category),
-                                        color: AppColors.navy),
-                                  ),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: <Widget>[
-                                        Text(
-                                          '${q.category} • ${q.quantity}',
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            color: AppColors.textDark,
+            child: Column(
+              children: <Widget>[
+                if (state.unseenQuotesCount > 0) ...<Widget>[
+                  const SizedBox(height: 16),
+                  NewItemsHint(
+                    text: state.unseenQuotesCount == 1
+                        ? '1 nayi bulk quote request aayi hai — card par tap '
+                            'karke dekho, NAYA badge hat jayega'
+                        : '${state.unseenQuotesCount} nayi bulk quote requests aayi '
+                            'hain — card par tap karke dekho, NAYA badge hat jayega',
+                  ),
+                ],
+                Expanded(
+                  child: state.quotes.isEmpty
+                      ? const EmptyState(
+                          icon: Icons.request_quote_outlined,
+                          title: 'Koi quote request nahi hai',
+                          subtitle:
+                              'Customer bulk quote bhejega to yahan dikhega.',
+                        )
+                      : ListView.builder(
+                          padding: const EdgeInsets.only(top: 16, bottom: 32),
+                          itemCount: state.quotes.length,
+                          itemBuilder: (BuildContext context, int i) {
+                            final QuoteRequest q = state.quotes[i];
+                            final bool pending = q.status == 'PENDING';
+                            final bool isNew = state.isNewQuote(q.id);
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              child: GestureDetector(
+                                onTap: isNew
+                                    ? () => state.markQuoteSeen(q.id)
+                                    : null,
+                                child: WhiteCard(
+                                  backgroundColor: isNew
+                                      ? const Color(0xFFEAF7EC)
+                                      : Colors.white,
+                                  borderColor: isNew
+                                      ? AppColors.orange
+                                      : AppColors.border,
+                                  borderWidth: isNew ? 1.4 : 1,
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      Row(
+                                        children: <Widget>[
+                                          Container(
+                                            width: 48,
+                                            height: 48,
+                                            decoration: BoxDecoration(
+                                              color: categoryColor(q.category),
+                                              borderRadius:
+                                                  BorderRadius.circular(12),
+                                            ),
+                                            child: Icon(
+                                                categoryIcon(q.category),
+                                                color: AppColors.primary),
+                                          ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: <Widget>[
+                                                Text(
+                                                  '${q.category} • ${q.quantity}',
+                                                  style: const TextStyle(
+                                                    fontWeight: FontWeight.w800,
+                                                    color: AppColors.textDark,
+                                                  ),
+                                                ),
+                                                Text(
+                                                  '${q.customerName} • ${q.site}',
+                                                  style: const TextStyle(
+                                                      fontSize: 12,
+                                                      color:
+                                                          AppColors.textGrey),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          ConstrainedBox(
+                                            constraints: BoxConstraints(
+                                                maxWidth:
+                                                    MediaQuery.sizeOf(context)
+                                                            .width *
+                                                        0.38),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerRight,
+                                              child: StatusChip(
+                                                label: pending
+                                                    ? 'Pending'
+                                                    : 'Replied',
+                                                background: pending
+                                                    ? const Color(0xFFFFEFE0)
+                                                    : const Color(0xFFE2F5E9),
+                                                foreground: pending
+                                                    ? AppColors.orange
+                                                    : AppColors.green,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Row(
+                                        children: <Widget>[
+                                          Expanded(
+                                            child: Text(q.dateLabel,
+                                                style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color: AppColors.textGrey)),
+                                          ),
+                                          if (isNew) const NayaBadge(),
+                                        ],
+                                      ),
+                                      if (q.notes.isNotEmpty) ...<Widget>[
+                                        const SizedBox(height: 6),
+                                        Text(q.notes,
+                                            style: const TextStyle(
+                                                color: AppColors.textDark)),
+                                      ],
+                                      if (!pending &&
+                                          q.replyPrice != null) ...<Widget>[
+                                        const SizedBox(height: 12),
+                                        Container(
+                                          padding: const EdgeInsets.all(12),
+                                          decoration: BoxDecoration(
+                                            color: AppColors.mintSoft,
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                          ),
+                                          child: Row(
+                                            children: <Widget>[
+                                              const Icon(
+                                                  Icons.check_circle_outline,
+                                                  color: AppColors.green,
+                                                  size: 20),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  'Aapka quote: ${money(q.replyPrice!)}'
+                                                  '${q.replyNote == null || q.replyNote!.isEmpty ? '' : ' • ${q.replyNote}'}',
+                                                  style: const TextStyle(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color:
+                                                          AppColors.textDark),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        Text(
-                                          '${q.customerName} • ${q.site}',
-                                          style: const TextStyle(
-                                              fontSize: 12,
-                                              color: AppColors.textGrey),
+                                      ],
+                                      if (pending) ...<Widget>[
+                                        const SizedBox(height: 14),
+                                        ElevatedButton(
+                                          onPressed: () =>
+                                              _replyDialog(context, q),
+                                          style: ElevatedButton.styleFrom(
+                                            minimumSize:
+                                                const Size.fromHeight(46),
+                                          ),
+                                          child: const Text(
+                                            'Price ke saath Reply Karo',
+                                            textAlign: TextAlign.center,
+                                          ),
                                         ),
                                       ],
-                                    ),
-                                  ),
-                                  StatusChip(
-                                    label: pending ? 'Pending' : 'Replied',
-                                    background: pending
-                                        ? const Color(0xFFFFEFE0)
-                                        : const Color(0xFFE2F5E9),
-                                    foreground: pending
-                                        ? AppColors.orange
-                                        : AppColors.green,
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              Text(q.dateLabel,
-                                  style: const TextStyle(
-                                      fontSize: 12, color: AppColors.textGrey)),
-                              if (q.notes.isNotEmpty) ...<Widget>[
-                                const SizedBox(height: 6),
-                                Text(q.notes,
-                                    style: const TextStyle(
-                                        color: AppColors.textDark)),
-                              ],
-                              if (!pending && q.replyPrice != null) ...<Widget>[
-                                const SizedBox(height: 12),
-                                Container(
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.lightBlue,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Row(
-                                    children: <Widget>[
-                                      const Icon(Icons.check_circle_outline,
-                                          color: AppColors.green, size: 20),
-                                      const SizedBox(width: 8),
-                                      Expanded(
-                                        child: Text(
-                                          'Aapka quote: ${money(q.replyPrice!)}'
-                                          '${q.replyNote == null || q.replyNote!.isEmpty ? '' : ' • ${q.replyNote}'}',
-                                          style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              color: AppColors.textDark),
-                                        ),
-                                      ),
                                     ],
                                   ),
                                 ),
-                              ],
-                              if (pending) ...<Widget>[
-                                const SizedBox(height: 14),
-                                SizedBox(
-                                  height: 46,
-                                  child: ElevatedButton(
-                                    onPressed: () => _replyDialog(context, q),
-                                    style: ElevatedButton.styleFrom(
-                                      minimumSize: const Size.fromHeight(46),
-                                    ),
-                                    child:
-                                        const Text('Price ke saath Reply Karo'),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                              ),
+                            );
+                          },
                         ),
-                      );
-                    },
-                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -1117,14 +1359,18 @@ class QuotesScreen extends StatelessWidget {
       ),
     );
     if (sent == true) {
-      await state.replyQuote(
+      final bool synced = await state.replyQuote(
         quote,
         double.tryParse(price.text.trim()) ?? 0,
         note.text.trim(),
       );
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Quote reply bhej diya gaya')),
+        SnackBar(
+          content: Text(synced
+              ? 'Quote reply backend par bhej diya gaya'
+              : 'Quote reply demo mein save hua (backend par nahi gaya)'),
+        ),
       );
     }
   }
@@ -1156,7 +1402,16 @@ class ServicesScreen extends StatelessWidget {
       builder: (BuildContext context, Widget? _) {
         final int pending = state.pendingServicesCount;
         return Scaffold(
-          appBar: AppBar(title: const Text('Expert Service Bookings')),
+          appBar: AppBar(
+            title: const Text('Expert Service Bookings'),
+            actions: <Widget>[
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Bookings refresh karo',
+                onPressed: () => state.loadRemote(),
+              ),
+            ],
+          ),
           body: ResponsiveBody(
             maxWidth: 900,
             child: state.serviceBookings.isEmpty
@@ -1169,13 +1424,43 @@ class ServicesScreen extends StatelessWidget {
                 : ListView(
                     padding: const EdgeInsets.only(top: 16, bottom: 32),
                     children: <Widget>[
+                      if (!state.servicesLive) ...<Widget>[
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFFF3E0),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Text(
+                            'DEMO bookings — backend mein supplier ko service '
+                            'bookings ka access abhi nahi hai, isliye ye list '
+                            'demo hai. Backend mein access khulte hi asli '
+                            'bookings yahan aayengi.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Color(0xFF8A4B00),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (state.unseenServicesCount > 0)
+                        NewItemsHint(
+                          text: state.unseenServicesCount == 1
+                              ? '1 nayi service booking aayi hai — card par tap '
+                                  'karke dekho, NAYA badge hat jayega'
+                              : '${state.unseenServicesCount} nayi service bookings aayi '
+                                  'hain — card par tap karke dekho, NAYA badge hat jayega',
+                        ),
                       Text(
                         pending > 0
                             ? '$pending nayi booking confirm karni hai'
                             : 'Saari bookings confirm ho gayi hain',
                         style: const TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: AppColors.navy,
+                          color: AppColors.primary,
                           fontSize: 15,
                         ),
                       ),
@@ -1193,121 +1478,166 @@ class ServicesScreen extends StatelessWidget {
   Widget _bookingCard(BuildContext context, ServiceBooking b) {
     final bool pending = b.status == 'PENDING';
     final bool confirmed = b.status == 'CONFIRMED';
+    final bool isNew = state.isNewService(b.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: WhiteCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Row(
-              children: <Widget>[
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFFFEFE0),
-                    borderRadius: BorderRadius.circular(14),
+      child: GestureDetector(
+        onTap: isNew ? () => state.markServiceSeen(b.id) : null,
+        child: WhiteCard(
+          backgroundColor: isNew ? const Color(0xFFEAF7EC) : Colors.white,
+          borderColor: isNew ? AppColors.orange : AppColors.border,
+          borderWidth: isNew ? 1.4 : 1,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Container(
+                    width: 50,
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFEFE0),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(serviceIcon(b.serviceName),
+                        color: AppColors.orange, size: 27),
                   ),
-                  child: Icon(serviceIcon(b.serviceName),
-                      color: AppColors.orange, size: 27),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      Text(
-                        b.serviceName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w900,
-                          color: AppColors.textDark,
-                          fontSize: 16,
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          b.serviceName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            color: AppColors.textDark,
+                            fontSize: 16,
+                          ),
                         ),
-                      ),
-                      Text(
-                        '${b.customerName} • +91 ${b.customerPhone}',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.textGrey),
+                        Text(
+                          '${b.customerName} • +91 ${b.customerPhone}',
+                          style: const TextStyle(
+                              fontSize: 12, color: AppColors.textGrey),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                        maxWidth: MediaQuery.sizeOf(context).width * 0.40),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: <Widget>[
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            money(b.price),
+                            maxLines: 1,
+                            softWrap: false,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w900,
+                              color: AppColors.primary,
+                              fontSize: 15,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerRight,
+                          child: StatusChip(
+                            label: b.statusLabel,
+                            background: pending
+                                ? const Color(0xFFFFEFE0)
+                                : b.status == 'COMPLETED'
+                                    ? const Color(0xFFE2F5E9)
+                                    : AppColors.mintSoft,
+                            foreground: pending
+                                ? AppColors.orange
+                                : b.status == 'COMPLETED'
+                                    ? AppColors.green
+                                    : AppColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 14,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: <Widget>[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(Icons.event_outlined,
+                          size: 16, color: AppColors.textGrey),
+                      const SizedBox(width: 5),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width * 0.42),
+                        child: Text(b.dateLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                                fontSize: 13, color: AppColors.textGrey)),
                       ),
                     ],
                   ),
-                ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: <Widget>[
-                    Text(
-                      money(b.price),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w900,
-                        color: AppColors.navy,
-                        fontSize: 15,
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      const Icon(Icons.location_on_outlined,
+                          size: 16, color: AppColors.orange),
+                      const SizedBox(width: 5),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                            maxWidth: MediaQuery.sizeOf(context).width * 0.52),
+                        child: Text(
+                          b.address,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 13, color: AppColors.textGrey),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    StatusChip(
-                      label: b.statusLabel,
-                      background: pending
-                          ? const Color(0xFFFFEFE0)
-                          : b.status == 'COMPLETED'
-                              ? const Color(0xFFE2F5E9)
-                              : AppColors.lightBlue,
-                      foreground: pending
-                          ? AppColors.orange
-                          : b.status == 'COMPLETED'
-                              ? AppColors.green
-                              : AppColors.navy,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: <Widget>[
-                const Icon(Icons.event_outlined,
-                    size: 16, color: AppColors.textGrey),
-                const SizedBox(width: 5),
-                Text(b.dateLabel,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textGrey)),
-                const SizedBox(width: 14),
-                const Icon(Icons.location_on_outlined,
-                    size: 16, color: AppColors.orange),
-                const SizedBox(width: 5),
-                Expanded(
-                  child: Text(
-                    b.address,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13, color: AppColors.textGrey),
+                    ],
                   ),
-                ),
-                if (b.distanceKm != null)
-                  DistanceChip(
-                      label: '${b.distanceKm!.toStringAsFixed(1)} km door'),
+                  if (b.distanceKm != null)
+                    DistanceChip(
+                        label: '${b.distanceKm!.toStringAsFixed(1)} km door'),
+                  if (isNew) const NayaBadge(),
+                ],
+              ),
+              if (b.notes.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                Text(b.notes,
+                    style: const TextStyle(color: AppColors.textDark)),
               ],
-            ),
-            if (b.notes.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              Text(b.notes, style: const TextStyle(color: AppColors.textDark)),
-            ],
-            if (pending || confirmed) ...<Widget>[
-              const SizedBox(height: 14),
-              Row(
-                children: <Widget>[
-                  Expanded(
-                    child: SizedBox(
-                      height: 46,
+              if (pending || confirmed) ...<Widget>[
+                const SizedBox(height: 14),
+                Row(
+                  children: <Widget>[
+                    Expanded(
                       child: ElevatedButton(
-                        onPressed: () {
-                          state.updateServiceStatus(
+                        onPressed: () async {
+                          final bool synced = await state.updateServiceStatus(
                               b, pending ? 'CONFIRMED' : 'COMPLETED');
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
-                              content: Text(pending
-                                  ? '${b.serviceName} booking confirm ho gayi'
-                                  : '${b.serviceName} kaam complete ho gaya'),
+                              content: Text(
+                                (pending
+                                        ? '${b.serviceName} booking confirm ho gayi'
+                                        : '${b.serviceName} kaam complete ho gaya') +
+                                    (synced ? '' : ' (demo)'),
+                              ),
                             ),
                           );
                         },
@@ -1315,34 +1645,37 @@ class ServicesScreen extends StatelessWidget {
                           minimumSize: const Size.fromHeight(46),
                         ),
                         child: Text(
-                            pending ? 'Booking Confirm Karo' : 'Kaam Complete'),
+                          pending ? 'Booking Confirm Karo' : 'Kaam Complete',
+                          textAlign: TextAlign.center,
+                        ),
                       ),
                     ),
-                  ),
-                  if (pending) ...<Widget>[
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 46,
-                      child: OutlinedButton(
-                        onPressed: () {
-                          state.updateServiceStatus(b, 'CANCELLED');
+                    if (pending) ...<Widget>[
+                      const SizedBox(width: 10),
+                      OutlinedButton(
+                        onPressed: () async {
+                          final bool synced =
+                              await state.updateServiceStatus(b, 'CANCELLED');
+                          if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('Booking cancel kar di gayi')),
+                            SnackBar(
+                              content: Text(
+                                  'Booking cancel kar di gayi${synced ? '' : ' (demo)'}'),
+                            ),
                           );
                         },
                         style: OutlinedButton.styleFrom(
-                          minimumSize: const Size(96, 46),
+                          minimumSize: const Size(84, 46),
                           foregroundColor: Colors.red,
                         ),
                         child: const Text('Cancel'),
                       ),
-                    ),
+                    ],
                   ],
-                ],
-              ),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
@@ -1379,11 +1712,7 @@ class ShopProfileScreen extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: <Color>[AppColors.navyDark, Color(0xFF14509E)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
+                    gradient: AppColors.freshGradient,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Column(
@@ -1413,30 +1742,71 @@ class ShopProfileScreen extends StatelessWidget {
                               ],
                             ),
                           ),
-                          const StatusChip(
-                            label: 'Verified',
-                            background: Color(0xFFFFEFE0),
-                            foreground: AppColors.orange,
+                          const SizedBox(width: 8),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width * 0.32),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: StatusChip(
+                                label: 'Verified',
+                                background: Color(0xFFFFEFE0),
+                                foreground: AppColors.orange,
+                              ),
+                            ),
                           ),
                         ],
                       ),
                       const SizedBox(height: 14),
-                      Row(
+                      Wrap(
+                        spacing: 18,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: <Widget>[
-                          const Icon(Icons.star,
-                              color: AppColors.orange, size: 18),
-                          const SizedBox(width: 4),
-                          Text('${state.rating} rating',
-                              style: const TextStyle(color: Colors.white)),
-                          const SizedBox(width: 18),
-                          const Icon(Icons.phone_android_outlined,
-                              color: Colors.white70, size: 17),
-                          const SizedBox(width: 4),
-                          Text(
-                            state.phone.isEmpty
-                                ? 'Phone add karo'
-                                : '+91 ${state.phone}',
-                            style: const TextStyle(color: Colors.white),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width - 110),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  const Icon(Icons.star,
+                                      color: AppColors.orange, size: 18),
+                                  const SizedBox(width: 4),
+                                  Text('${state.rating} rating',
+                                      style:
+                                          const TextStyle(color: Colors.white)),
+                                ],
+                              ),
+                            ),
+                          ),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width - 110),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: <Widget>[
+                                  const Icon(Icons.phone_android_outlined,
+                                      color: Colors.white70, size: 17),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    state.phone.isEmpty
+                                        ? 'Phone add karo'
+                                        : '+91 ${state.phone}',
+                                    style: const TextStyle(color: Colors.white),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -1472,7 +1842,7 @@ class ShopProfileScreen extends StatelessWidget {
                         ),
                       ),
                       Transform.scale(
-                        scale: 1.25,
+                        scale: 1.15,
                         child: Switch(
                           value: state.shopOpen,
                           activeThumbColor: AppColors.green,
@@ -1534,16 +1904,12 @@ class ShopProfileScreen extends StatelessWidget {
                 ),
                 _menuRow(
                   context,
-                  Icons.settings_outlined,
-                  'Settings',
-                  'Preferences and security',
-                  () => _infoDialog(
-                    context,
-                    'Settings',
-                    state.usingDemoData
-                        ? 'App abhi demo data par chal rahi hai. Backend connect hone par live data aayega.'
-                        : 'App live backend se connected hai.',
-                  ),
+                  Icons.dns_outlined,
+                  'Backend Server Setting',
+                  state.usingDemoData
+                      ? 'DEMO MODE • ${state.api.baseUrl}'
+                      : 'Live connected • ${state.api.baseUrl}',
+                  () => showBackendSettings(context, state),
                 ),
                 const SizedBox(height: 24),
                 OutlinedButton.icon(
@@ -1573,10 +1939,10 @@ class ShopProfileScreen extends StatelessWidget {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: AppColors.lightBlue,
+                color: AppColors.mintSoft,
                 borderRadius: BorderRadius.circular(12),
               ),
-              child: Icon(icon, color: AppColors.navy, size: 22),
+              child: Icon(icon, color: AppColors.primary, size: 22),
             ),
             const SizedBox(width: 14),
             Expanded(
