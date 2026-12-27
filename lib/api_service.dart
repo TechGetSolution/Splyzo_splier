@@ -38,6 +38,28 @@ class ApiService {
   String? supplierId;
   String? userName;
 
+  /// Login (OTP ya Google) par backend se mila approval status.
+  /// 'pending' matlab supplier account admin approval ka wait kar raha
+  /// hai — tab orders wali main screen nahi khulni chahiye.
+  /// Null matlab backend ne status bheja hi nahi (purana flow = approved).
+  String? approvalStatus;
+
+  bool get isApprovalPending => isPendingApproval(approvalStatus);
+
+  /// Backend status ke alag-alag roop ('pending', 'PENDING_APPROVAL',
+  /// 'awaiting-approval'...) ek hi matlab mein samjho.
+  static bool isPendingApproval(Object? status) {
+    if (status == null) return false;
+    final String s = status.toString().trim().toLowerCase();
+    return s == 'pending' ||
+        s == 'pending_approval' ||
+        s == 'pending-approval' ||
+        s == 'awaiting_approval' ||
+        s == 'awaiting-approval' ||
+        s == 'under_review' ||
+        s == 'under-review';
+  }
+
   ApiService({String? baseUrl})
       : baseUrl = normalizeBaseUrl(baseUrl ??
             const String.fromEnvironment(
@@ -188,6 +210,30 @@ class ApiService {
     return <String, dynamic>{};
   }
 
+  /// Login response {token, user{...}, approvalStatus?} ko save karo.
+  /// approvalStatus upar bhi aa sakta hai aur user ke andar bhi.
+  Map<String, dynamic> _applyAuthResponse(dynamic data) {
+    if (data is Map) {
+      final Map<String, dynamic> map = Map<String, dynamic>.from(data);
+      if (map['token'] != null) token = map['token'].toString();
+      Object? status = map['approvalStatus'];
+      final dynamic user = map['user'];
+      if (user is Map) {
+        if (user['supplierId'] != null) {
+          supplierId = user['supplierId'].toString();
+        }
+        if (user['name'] != null) userName = user['name'].toString();
+        status ??= user['approvalStatus'] ?? user['supplierApprovalStatus'];
+      }
+      approvalStatus = status?.toString();
+      // Caller ko bhi ek hi jagah status mile, chahe backend ne
+      // jahan bhi bheja ho.
+      if (approvalStatus != null) map['approvalStatus'] = approvalStatus;
+      return map;
+    }
+    throw const ApiException('Login response samajh nahi aaya');
+  }
+
   /// POST /auth/verify-otp -> {token, user{id,name,phone,role,supplierId}}
   Future<Map<String, dynamic>> verifyOtp(String phone, String otp) async {
     final dynamic data =
@@ -196,19 +242,19 @@ class ApiService {
       'otp': otp,
       'role': 'supplier',
     });
-    if (data is Map) {
-      final Map<String, dynamic> map = Map<String, dynamic>.from(data);
-      if (map['token'] != null) token = map['token'].toString();
-      final dynamic user = map['user'];
-      if (user is Map) {
-        if (user['supplierId'] != null) {
-          supplierId = user['supplierId'].toString();
-        }
-        if (user['name'] != null) userName = user['name'].toString();
-      }
-      return map;
-    }
-    throw const ApiException('Login response samajh nahi aaya');
+    return _applyAuthResponse(data);
+  }
+
+  /// POST /auth/google {idToken, role:'supplier'}
+  ///   -> {token, user, approvalStatus}
+  /// approvalStatus 'pending' aaye to supplier admin approval ka wait
+  /// karega; approved ho to normal dashboard khulega.
+  Future<Map<String, dynamic>> googleLogin(String idToken) async {
+    final dynamic data = await _send('POST', '/auth/google', <String, dynamic>{
+      'idToken': idToken,
+      'role': 'supplier',
+    });
+    return _applyAuthResponse(data);
   }
 
   // ---- Dashboard / Orders ----

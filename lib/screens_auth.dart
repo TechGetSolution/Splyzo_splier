@@ -2,12 +2,27 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 
 import 'api_service.dart';
 import 'app_state.dart';
 import 'shell.dart';
 import 'theme.dart';
 import 'widgets.dart';
+
+/// Google Sign-In ka Web Client ID build time par aata hai:
+/// --dart-define=GOOGLE_WEB_CLIENT_ID=xxxx.apps.googleusercontent.com
+/// Abhi config (google-services.json / web client ID) nahi hai, isliye
+/// ye khaali rahega aur Google button setup-pending message dikhayega,
+/// crash nahi karega. OTP login waise hi chalega.
+const String googleWebClientId = String.fromEnvironment('GOOGLE_WEB_CLIENT_ID');
+
+const String googleSetupPendingMessage =
+    'Google login setup baki hai — abhi mobile OTP se login karo';
+
+const String approvalPendingMessage =
+    'Aapka supplier account admin approval ke liye gaya hai. '
+    'Approve hote hi orders milne lagenge.';
 
 /// Logo + orange SUPPLIER badge. Logo ka background navy #062158 hai,
 /// isliye iske peeche wahi rang rakha hai taaki logo screen se match kare.
@@ -120,7 +135,14 @@ class _SplashScreenState extends State<SplashScreen> {
 
 class LoginScreen extends StatefulWidget {
   final SupplierState state;
-  const LoginScreen({super.key, required this.state});
+
+  /// Test ke liye override ho sakta hai; asli app mein dart-define wala.
+  final String googleClientId;
+  const LoginScreen({
+    super.key,
+    required this.state,
+    this.googleClientId = googleWebClientId,
+  });
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -130,6 +152,11 @@ class _LoginScreenState extends State<LoginScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _phone = TextEditingController();
   bool _loading = false;
+  bool _googleLoading = false;
+  String? _googleMessage;
+
+  /// GoogleSignIn ek hi baar initialize hota hai (plugin ki shart).
+  static bool _googleInitialized = false;
 
   @override
   void dispose() {
@@ -166,6 +193,90 @@ class _LoginScreenState extends State<LoginScreen> {
           backendReachable: !demoMode,
         ),
       ),
+    );
+  }
+
+  /// Google se login: idToken lekar backend POST /auth/google
+  /// (role supplier) bhejo. Config na ho to setup-pending message,
+  /// crash kabhi nahi. approvalStatus pending aaye to orders wali
+  /// main screen mein mat ghusao — pending screen dikhao.
+  Future<void> _googleLogin() async {
+    if (_googleLoading) return;
+    final String clientId = widget.googleClientId.trim();
+    if (clientId.isEmpty) {
+      setState(() => _googleMessage = googleSetupPendingMessage);
+      return;
+    }
+    setState(() {
+      _googleLoading = true;
+      _googleMessage = null;
+    });
+    try {
+      if (!_googleInitialized) {
+        await GoogleSignIn.instance.initialize(serverClientId: clientId);
+        _googleInitialized = true;
+      }
+      final GoogleSignInAccount account =
+          await GoogleSignIn.instance.authenticate();
+      final String? idToken = account.authentication.idToken;
+      if (idToken == null || idToken.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          _googleLoading = false;
+          _googleMessage =
+              'Google se login token nahi mila — mobile OTP se login karo';
+        });
+        return;
+      }
+      await widget.state.api.googleLogin(idToken);
+    } on GoogleSignInException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _googleLoading = false;
+        _googleMessage = e.code == GoogleSignInExceptionCode.canceled
+            ? 'Google login cancel ho gaya — mobile OTP se login karo'
+            : 'Google login nahi ho paya — mobile OTP se login karo';
+      });
+      return;
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _googleLoading = false;
+        _googleMessage = e.isNetwork
+            ? 'Backend connect nahi hai, isliye Google login abhi nahi '
+                'hoga — mobile OTP se login karo'
+            : e.message;
+      });
+      return;
+    } catch (_) {
+      // Plugin/config ki koi bhi gadbad app crash na kare.
+      if (!mounted) return;
+      setState(() {
+        _googleLoading = false;
+        _googleMessage = googleSetupPendingMessage;
+      });
+      return;
+    }
+    if (!mounted) return;
+    if (widget.state.api.isApprovalPending) {
+      setState(() => _googleLoading = false);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => ApprovalPendingScreen(state: widget.state),
+        ),
+        (Route<dynamic> r) => false,
+      );
+      return;
+    }
+    widget.state.updateShop(owner: widget.state.api.userName);
+    await widget.state.loadRemote();
+    if (!mounted) return;
+    setState(() => _googleLoading = false);
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(
+        builder: (_) => MainShell(state: widget.state),
+      ),
+      (Route<dynamic> r) => false,
     );
   }
 
@@ -239,6 +350,54 @@ class _LoginScreenState extends State<LoginScreen> {
                   loading: _loading,
                   onPressed: _sendOtp,
                 ),
+                const SizedBox(height: 18),
+                const Row(
+                  children: <Widget>[
+                    Expanded(child: Divider(color: AppColors.border)),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        'ya',
+                        style: TextStyle(
+                          color: AppColors.textGrey,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: AppColors.border)),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                OutlinedButton.icon(
+                  onPressed: _googleLoading ? null : _googleLogin,
+                  icon: _googleLoading
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2.5),
+                        )
+                      : const Icon(Icons.account_circle_outlined),
+                  label: const Text('Google se login karo'),
+                ),
+                if (_googleMessage != null) ...<Widget>[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFF3E0),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      _googleMessage!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF8A4B00),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 OutlinedButton(
                   onPressed: () {
@@ -276,6 +435,84 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
+/// Supplier account admin approval ka wait kar raha hai. App mein
+/// pehle se koi pending-approval handling nahi thi, isliye pending
+/// supplier ko orders wali main screen mein ghusane ke bajaye yahi
+/// screen dikhti hai — orders tabhi milenge jab admin approve karega.
+class ApprovalPendingScreen extends StatelessWidget {
+  final SupplierState state;
+  const ApprovalPendingScreen({super.key, required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ResponsiveBody(
+          maxWidth: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                const SizedBox(height: 28),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+                  decoration: BoxDecoration(
+                    color: AppColors.logoNavy,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Center(
+                    child: SupplierLogoBadge(maxWidth: 220),
+                  ),
+                ),
+                const SizedBox(height: 32),
+                const Icon(
+                  Icons.hourglass_top_outlined,
+                  size: 44,
+                  color: AppColors.orange,
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Approval pending hai',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primary,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  approvalPendingMessage,
+                  style: TextStyle(
+                    color: AppColors.textDark,
+                    fontSize: 16,
+                    height: 1.45,
+                  ),
+                ),
+                const SizedBox(height: 32),
+                OutlinedButton(
+                  onPressed: () {
+                    state.logout();
+                    Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(
+                        builder: (_) => LoginScreen(state: state),
+                      ),
+                      (Route<dynamic> r) => false,
+                    );
+                  },
+                  child: const Text('Login screen par wapas jao'),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class OtpScreen extends StatefulWidget {
   final SupplierState state;
   final String phone;
@@ -294,45 +531,152 @@ class OtpScreen extends StatefulWidget {
 }
 
 class _OtpScreenState extends State<OtpScreen> {
-  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
-  final TextEditingController _otp = TextEditingController();
+  static const int _otpLength = 6;
+  static const int _resendSeconds = 30;
+
+  final List<TextEditingController> _boxes =
+      List<TextEditingController>.generate(
+          _otpLength, (_) => TextEditingController());
+  late final List<FocusNode> _focusNodes;
   bool _loading = false;
+  String? _error;
+  int _secondsLeft = _resendSeconds;
+  Timer? _resendTimer;
+
+  String get _otpCode => _boxes.map((TextEditingController c) => c.text).join();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNodes = List<FocusNode>.generate(_otpLength, (int i) {
+      return FocusNode(
+        onKeyEvent: (FocusNode node, KeyEvent event) {
+          // Khaali box par backspace: peeche wale box par jao aur
+          // uska digit mita do.
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.backspace &&
+              _boxes[i].text.isEmpty &&
+              i > 0) {
+            _boxes[i - 1].clear();
+            _focusNodes[i - 1].requestFocus();
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+      );
+    });
+    _startResendTimer();
+  }
 
   @override
   void dispose() {
-    _otp.dispose();
+    _resendTimer?.cancel();
+    for (final TextEditingController c in _boxes) {
+      c.dispose();
+    }
+    for (final FocusNode f in _focusNodes) {
+      f.dispose();
+    }
     super.dispose();
   }
 
+  void _startResendTimer() {
+    _resendTimer?.cancel();
+    _secondsLeft = _resendSeconds;
+    _resendTimer = Timer.periodic(const Duration(seconds: 1), (Timer t) {
+      if (!mounted) {
+        t.cancel();
+        return;
+      }
+      if (_secondsLeft <= 1) {
+        t.cancel();
+        setState(() => _secondsLeft = 0);
+      } else {
+        setState(() => _secondsLeft--);
+      }
+    });
+  }
+
+  void _onBoxChanged(int index, String value) {
+    final String digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits.length > 1) {
+      // Paste kiya gaya poora OTP saare boxes mein baant do.
+      for (int i = 0; i < _otpLength; i++) {
+        final int pos = index + i;
+        if (pos >= _otpLength) break;
+        _boxes[pos].text = i < digits.length ? digits[i] : '';
+      }
+      final int next = (index + digits.length).clamp(0, _otpLength - 1);
+      _focusNodes[next].requestFocus();
+    } else {
+      _boxes[index].text = digits;
+      if (digits.isNotEmpty && index < _otpLength - 1) {
+        _focusNodes[index + 1].requestFocus();
+      }
+    }
+    if (_error != null) setState(() => _error = null);
+    // 6 digit poore hote hi khud verify karo.
+    if (_otpCode.length == _otpLength) {
+      _verify();
+    }
+  }
+
+  void _showError(String message, {bool clearBoxes = false}) {
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      _error = message;
+      if (clearBoxes) {
+        for (final TextEditingController c in _boxes) {
+          c.clear();
+        }
+      }
+    });
+    if (clearBoxes) _focusNodes.first.requestFocus();
+  }
+
   Future<void> _verify() async {
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    setState(() => _loading = true);
-    final String otp = _otp.text.trim();
+    if (_loading) return;
+    final String otp = _otpCode;
+    if (otp.length != _otpLength) {
+      setState(() => _error = '6-digit OTP daalo');
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     bool live = false;
     try {
       await widget.state.api.verifyOtp(widget.phone, otp);
       live = true;
     } on ApiException catch (e) {
       if (!e.isNetwork) {
-        // Backend ne OTP galat bataya — login mat karo, error dikhao.
-        if (!mounted) return;
-        setState(() => _loading = false);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        // Backend ne OTP galat bataya — login mat karo, error
+        // screen par hi dikhao.
+        _showError(e.message, clearBoxes: true);
         return;
       }
       // Backend band hai: demo OTP sirf 123456 chalega.
       if (otp != '123456') {
-        if (!mounted) return;
-        setState(() => _loading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Backend connect nahi hai (demo mode). Demo OTP 123456 daalo.'),
-          ),
+        _showError(
+          'Backend connect nahi hai (demo mode). Demo OTP 123456 daalo.',
+          clearBoxes: true,
         );
         return;
       }
+      widget.state.api.approvalStatus = null;
+    }
+    if (!mounted) return;
+    if (live && widget.state.api.isApprovalPending) {
+      setState(() => _loading = false);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) => ApprovalPendingScreen(state: widget.state),
+        ),
+        (Route<dynamic> r) => false,
+      );
+      return;
     }
     if (live) {
       // Login ho gaya: ab live data lao (orders, products, quotes...).
@@ -350,6 +694,11 @@ class _OtpScreenState extends State<OtpScreen> {
   }
 
   Future<void> _resend() async {
+    if (_secondsLeft > 0) return;
+    setState(() {
+      _error = null;
+      _startResendTimer();
+    });
     String message = 'OTP dobara bhej diya gaya';
     try {
       await widget.state.api.requestOtp(widget.phone);
@@ -405,33 +754,59 @@ class _OtpScreenState extends State<OtpScreen> {
                   ),
                 ],
                 const SizedBox(height: 24),
-                Form(
-                  key: _formKey,
-                  child: TextFormField(
-                    controller: _otp,
-                    keyboardType: TextInputType.number,
-                    maxLength: 6,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 8,
-                    ),
-                    inputFormatters: <TextInputFormatter>[
-                      FilteringTextInputFormatter.digitsOnly,
+                Row(
+                  children: <Widget>[
+                    for (int i = 0; i < _otpLength; i++) ...<Widget>[
+                      if (i > 0) const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          key: ValueKey<String>('otp-box-$i'),
+                          controller: _boxes[i],
+                          focusNode: _focusNodes[i],
+                          autofocus: i == 0,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.center,
+                          autofillHints: i == 0
+                              ? const <String>[AutofillHints.oneTimeCode]
+                              : null,
+                          style: const TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
+                          inputFormatters: <TextInputFormatter>[
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration: const InputDecoration(
+                            counterText: '',
+                            contentPadding: EdgeInsets.symmetric(
+                                horizontal: 0, vertical: 14),
+                          ),
+                          onChanged: (String v) => _onBoxChanged(i, v),
+                        ),
+                      ),
                     ],
-                    decoration: const InputDecoration(
-                      hintText: '------',
-                      counterText: '',
-                    ),
-                    validator: (String? v) {
-                      if (v == null || v.trim().length != 6) {
-                        return '6-digit OTP daalo';
-                      }
-                      return null;
-                    },
-                  ),
+                  ],
                 ),
+                if (_error != null) ...<Widget>[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFDECEA),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFB3261E),
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 PrimaryButton(
                   label: 'Verify & Open Dashboard',
@@ -441,8 +816,12 @@ class _OtpScreenState extends State<OtpScreen> {
                 const SizedBox(height: 8),
                 Center(
                   child: TextButton(
-                    onPressed: _resend,
-                    child: const Text('OTP dobara bhejo'),
+                    onPressed: _secondsLeft > 0 ? null : _resend,
+                    child: Text(
+                      _secondsLeft > 0
+                          ? 'OTP dobara bhejo (${_secondsLeft}s)'
+                          : 'OTP dobara bhejo',
+                    ),
                   ),
                 ),
                 const Text(

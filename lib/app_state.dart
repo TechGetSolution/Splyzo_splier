@@ -222,6 +222,7 @@ class SupplierState extends ChangeNotifier {
   void logout() {
     api.token = null;
     api.supplierId = null;
+    api.approvalStatus = null;
     stopAllLiveSharing();
     stopLiveUpdates();
     _knownOrderIds.clear();
